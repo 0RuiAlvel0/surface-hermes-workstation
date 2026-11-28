@@ -1,0 +1,14 @@
+# .gitleaks.toml — narrow allowlists for this repo.
+#
+# Extend the shipped rule set; never disable a rule globally. Every entry here
+# is a match that was read by a human and confirmed to be a false positive.
+#
+#   gitleaks git . --config .gitleaks.toml
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "neru grid key map: a 36-character alphabet, high entropy by design, not a secret"
+paths = ['''config/neru/config\.toml$''']
+regexes = ['''keys = "[0-9a-z]{20,}"''']

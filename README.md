@@ -1,9 +1,15 @@
 # A Surface Book, Linux, and an agent that lives in the machine
 
-This is written on a 2015 Microsoft Surface Book running Ubuntu 24.04 with a kernel
-Microsoft never shipped. I do not use a mouse on it. I do not open applications from a
-launcher. I press `Super+Enter`, an agent appears in a terminal, and I tell it what I want —
-which is what I am doing right now, in the machine being described.
+This is written on a 2015 Microsoft Surface Book — Core i7-6600U, 16 GB, a 3000×2000 panel,
+with a Dell P2421D 2560×1440 on a Surface Dock — running Ubuntu 24.04 with a kernel Microsoft
+never shipped. I do not open applications from a launcher: I press `Super+Enter`, an agent
+appears in a terminal, and I tell it what I want, which is what I am doing right now, in the
+machine being described.
+
+I also do not use the mouse much, but not because I beat it. Keyboard scrolling is solved and
+I have not missed a wheel. Keyboard *clicking* is about seventy percent there: it works on
+sparse pages and fails on dense ones. That distinction runs through this whole document, and
+the open items are tracked in [`docs/BUGS.md`](docs/BUGS.md) rather than smoothed over.
 
 The point of this document is not "look at my dotfiles". It is that the whole thing can be
 rebuilt, in order, on another laptop, by an agent that reads this repository and follows it.
@@ -21,9 +27,9 @@ can hand it to an agent and walk away.
 | I press | What happens |
 |---|---|
 | `Super+Enter` | Guake drops down with the agent already running in it |
-| `Ctrl+Enter` | every clickable thing on screen gets a label; type the label to click it |
-| `Shift+Enter` / `Alt+Enter` | the same, but double-click / right-click |
-| `Ctrl+Shift+Enter` | a 6×6 grid; one label moves the pointer and starts keyboard scrolling |
+| `Ctrl+Enter` | label the clickable targets it can find; type a label to click it — **partial**, see [BUG-001](docs/BUGS.md#bug-001) |
+| `Shift+Enter` / `Alt+Enter` | the same, for double-click / right-click |
+| `Ctrl+Shift+Enter` | a 6×6 grid; one label moves the pointer and starts keyboard scrolling — **this one works** |
 | `Super+X` | x.com, as its own window |
 | `Super+V` | VS Code — raised if open, launched if not |
 | `Super+W` / `E` / `O` / `G` | Word, Excel, OneNote, Gemini, each as an app window |
@@ -31,8 +37,9 @@ can hand it to an agent and walk away.
 | `Super+C` | the camera on or off (privacy switch, not a launcher) |
 | — | `~/OneDrive` is a real folder, files on demand |
 
-That is the whole interface. Two chords for the pointer, one for the agent, one letter per
-app.
+That is the whole interface. One letter per app, one chord for the agent, and three chords
+for the pointer — of which the scrolling one earns its keep every day and the clicking ones
+are still being worked on.
 
 ---
 
@@ -83,15 +90,28 @@ up as `<defunct>`. The hook waits for Guake's D-Bus remote control and asks Guak
 command into a tab, so the TUI gets a real TTY. It also uses the absolute path to the binary,
 because Guake's environment does not include `~/.local/bin`.
 
+One annoyance I have not solved: **copy and paste inside Guake is unreliable.** Guake binds
+copy/paste to `Ctrl+Shift+C` / `Ctrl+Shift+V` as in-window GTK accelerators, and nothing here
+shadows them, yet pasting into the TUI sometimes does nothing and sometimes drops the first
+line. `wl-copy` / `wl-paste` work fine, so the compositor clipboard is healthy; the fault is
+in the terminal/TUI path. It is [BUG-003](docs/BUGS.md#bug-003), with the experiments written
+down.
+
 → [`runbooks/20-hermes.md`](runbooks/20-hermes.md), [`runbooks/30-guake-session-tray.md`](runbooks/30-guake-session-tray.md)
 
-## The mouse is optional
+## The mouse is mostly optional
 
-This is the part I actually wanted, and the part that took the longest.
+This is the part I wanted most, and the part where the honest score is about seventy percent.
 
-neru labels every clickable target on screen — links, buttons, menu items, the GNOME top bar,
-tray icons — and clicking is: press a chord, type the label. Three chords, one per mouse
-action, three keys maximum each:
+**Scrolling is solved.** `Ctrl+Shift+Enter` lays a 6×6 grid over the screen; one label moves
+the pointer into a cell and hands over to scroll mode, where `w/a/s/d` scroll whatever is
+underneath in wheel-sized steps, hold to keep going. `Ctrl+Super+Enter` comes back to the same
+spot later. I have not reached for a scroll wheel since this started working, and it is the
+feature I would miss first.
+
+**Clicking half-works.** neru labels clickable targets — links, buttons, menu items, the GNOME
+top bar, tray icons — and you click by typing the label. Three chords, one per mouse action,
+three keys maximum each:
 
 ```
 Ctrl+Enter   click
@@ -99,9 +119,23 @@ Shift+Enter  double-click
 Alt+Enter    right-click
 ```
 
-The chord *is* the action. No mode, no "now choose a button". The constraint was explicit
-from the start: I do not have enough fingers for four-key chords, and I am not going to
-remember which mode I am in.
+The chord *is* the action. No mode, no "now choose a button". The constraint was explicit from
+the start: I do not have enough fingers for four-key chords, and I am not going to remember
+which mode I am in.
+
+Where it falls short, today — and this is why the mouse still exists on this machine:
+
+- **Many targets I want are never labelled.** Custom canvas UIs, parts of some web apps, and
+  chunks of the GNOME shell expose nothing the accessibility API can see. No label, no click.
+- **On dense screens the labels pile up.** Two or three hints land on top of each other and
+  the characters you need to type are hidden underneath the others, so you cannot read the
+  label you are supposed to type.
+- **The label alphabet is fixed** (`1-9`, `qwerty…`), so a screen with forty targets runs out
+  of short codes and the hints get longer and more crowded rather than smarter.
+
+That is the current state, measured rather than hoped for. Keyboard clicking is the goal;
+the mouse is still the fallback for dense UI. Both gaps are [BUG-001](docs/BUGS.md#bug-001) and
+[BUG-002](docs/BUGS.md#bug-002), with what has been tried so far.
 
 Three things had to be solved, and each one is a paragraph of config:
 
@@ -187,10 +221,32 @@ while `emblem-default` does. Both are the kind of thing you fix once and documen
 
 → [`runbooks/30-guake-session-tray.md`](runbooks/30-guake-session-tray.md)
 
+## Bugs, not just limits
+
+Two files, two jobs. [`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md) is what the hardware will
+not do — the ceiling, measured. [`docs/BUGS.md`](docs/BUGS.md) is what my software should do
+and currently does not: nine numbered entries, each with a status, the command that shows the
+problem, what has been tried, and the cheapest next experiment.
+
+The two that matter most are the ones I would have been tempted to leave out:
+
+- **BUG-001 / BUG-002 — keyboard clicking.** Labels miss whole classes of targets, and on
+  dense screens they overlap until you cannot read the characters you are meant to type.
+  Scrolling is solved; clicking is not, and the mouse is still on the desk because of it.
+- **BUG-003 — copy/paste in Guake.** Unreliable in both directions, with three causes already
+  ruled out and three tests queued.
+
+Keeping a numbered list instead of editing the prose is deliberate: a document that is only
+rewritten in place always ends up describing whatever happens to work today. A list with a
+status column makes progress and regress visible in `git log`, and gives the next agent
+something to close rather than something to reinterpret.
+
 ## What does not work
 
 A setup guide that ends with "everything works" is lying, and the lies are where other
-people's weekends go. Four things are broken or capped on this machine.
+people's weekends go. Four things are broken or capped on this machine — the detail is in
+[`docs/KNOWN-LIMITS.md`](docs/KNOWN-LIMITS.md), the numbering in
+[`docs/BUGS.md`](docs/BUGS.md).
 
 **The camera is 720p and flat.** The sensors are raw Bayer behind Intel's IPU3, and
 libcamera ships no calibration file for them — so the ISP runs with no tone curves, no AWB
@@ -246,6 +302,8 @@ scripts/           the actual artifacts, symlinked into ~/.local/bin
 systemd/           user units
 config/            neru, webapps, rclone template, keybindings
 verify/            one check per module + verify-all
+tools/             audit.sh — identifier scan behind `make audit`
+docs/              KNOWN-LIMITS.md (the ceiling) + BUGS.md (the numbered open list)
 ```
 
 Two design rules make it work:
@@ -269,6 +327,10 @@ never invent output, and never work around a sudo prompt. Hardware-gated modules
 kernel, the camera, the dGPU) refuse to run on hardware that is not a Surface, and say so —
 which is the difference between a guide and a thing that breaks someone's ThinkPad while
 claiming success.
+
+The machine is named on purpose — the whole point is that this specific 2015 Surface Book
+runs this specific stack, and "a laptop" would make the kernel section meaningless. What gets
+stripped is account-level identity, not hardware.
 
 The same repo goes public, redacted — and not by hand. `make audit` scans the working tree
 *and* the git history in two layers: structural rules that name no one (absolute home paths,

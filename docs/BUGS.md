@@ -1,0 +1,291 @@
+# Bugs and annoyances
+
+A living list. The article says what works; this file says what does not, what it costs, and
+what to try next. It is versioned with the repo precisely so it can change as the
+implementation changes — a bug that gets fixed moves to *Recently fixed*, and a new annoyance
+gets a number instead of a shrug.
+
+**Status vocabulary** — use exactly these words:
+
+| Status | Means |
+|---|---|
+| `open` | reproduces, not addressed |
+| `partial` | works well enough to use, with a known failure mode |
+| `worked around` | the machine is usable; the underlying cause is still there |
+| `upstream` | not ours to fix; the evidence is collected for a report |
+| `fixed` | closed, with the commit or the date |
+
+**Rules for this file**
+
+1. One entry per problem, numbered `BUG-NNN`, never renumbered or reused.
+2. Every entry has **Symptom** (what you see), **Impact** (what it costs), **Evidence** (the
+   command and its output, not a memory), **Workaround**, **Next step** (the cheapest
+   experiment that would move it), **Status**.
+3. A fix moves the entry to *Recently fixed* with the version and date; it is not deleted.
+   Deleting it is how the same bug gets rediscovered next year.
+
+---
+
+## Index
+
+| # | Area | Status | Summary |
+|---|---|---|---|
+| [BUG-001](#bug-001) | keyboard pointer | `partial` | Hint labels miss many targets that matter |
+| [BUG-002](#bug-002) | keyboard pointer | `open` | Dense screens: labels overlap and become unreadable |
+| [BUG-003](#bug-003) | terminal | `open` | Copy/paste inside Guake is unreliable |
+| [BUG-004](#bug-004) | power | `open` | Closing the lid ends the GNOME session |
+| [BUG-005](#bug-005) | audio | `upstream` | Bluetooth HFP playback is silent |
+| [BUG-006](#bug-006) | graphics | `open` | Discrete GPU is never enumerated |
+| [BUG-007](#bug-007) | camera | `upstream` | 720p cap and uncalibrated colour |
+| [BUG-008](#bug-008) | camera / Firefox | `worked around` | Camera portal cannot attach its permission dialog |
+| [BUG-009](#bug-009) | tray | `worked around` | Tray icons vanish after logout |
+
+---
+
+<a id="bug-001"></a>
+## BUG-001 — Hint labels miss many targets
+
+**Status:** `partial` · first seen 2026-10 · area: keyboard pointer
+
+**Symptom.** Press `Ctrl+Enter` on a page with obvious buttons and some of them get no label
+at all. Links and menu items usually work; canvas-rendered UI, parts of some web apps, and
+chunks of the GNOME shell do nothing.
+
+**Impact.** The click flow cannot be trusted, so the mouse is still on the desk. This is the
+single biggest gap between this setup and NeverClick.
+
+**Evidence.**
+```bash
+neru doctor                      # reports the accessibility bridge as healthy
+# a target with no label also has no AT-SPI node:
+gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
+  --method org.a11y.Bus.GetAddress
+```
+The tools that do not get labels generally do not appear in the accessibility tree at all —
+which means no hint algorithm can find them, only a pixel-based one.
+
+**What has been tried.** Contour (pixel) detection instead of AT-SPI extents — this fixed
+*placement* (HiDPI) but not *coverage*; the detector still needs a plausible clickable shape.
+
+**Workaround.** Use the scroll picker to put the pointer near the target, then click with the
+trackpad once.
+
+**Next step.** Compare `hints --strategy ax` against `--strategy contour` on the same screen
+and log which roles are present. If a target is genuinely absent from the tree, the fix is a
+different strategy (image-diffing the window) rather than a config change — worth reporting
+upstream with the role list.
+
+---
+
+<a id="bug-002"></a>
+## BUG-002 — Dense screens: labels overlap and become unreadable
+
+**Status:** `open` · first seen 2026-11 · area: keyboard pointer
+
+**Symptom.** On a screen with many targets, hints land on top of each other and the characters
+you are supposed to type are hidden under a neighbouring label.
+
+**Impact.** The flow fails exactly where it would be most valuable — dense dashboards, IDEs,
+toolbars. You cannot type a label you cannot read.
+
+**Evidence.** Reproduces reliably on any tightly-packed toolbar at 2× scale. The label
+alphabet is fixed at 36 characters (`1-9 q w e r t y …`), so a screen with more than ~36
+targets must use multi-character codes, which are longer and overlap more.
+
+**What has been tried.** Nothing yet beyond switching to contour detection.
+
+**Workaround.** Zoom the window out, or scroll the dense region into a sparser view first.
+
+**Next step**, cheapest first:
+1. Raise `[hints.ui] font_size` from `10` and enable `[hints.boundary_highlight]`
+   (currently `enabled = false`) so each label sits on a visible pill.
+2. Filter tiny targets — a minimum hint size in `[hints]` — so toolbar noise stops consuming
+   labels.
+3. Force single-character hints and cap the number of simultaneous targets; a two-pass
+   "first 36, then the rest" beats one unreadable layer.
+
+---
+
+<a id="bug-003"></a>
+## BUG-003 — Copy/paste inside Guake is unreliable
+
+**Status:** `open` · first seen 2026-11 · area: terminal
+
+**Symptom.** Pasting into the Guake terminal (and the agent TUI inside it) sometimes does
+nothing, and sometimes drops the first line of a multi-line paste. Copying out is similarly
+hit and miss.
+
+**Impact.** Every workflow that moves text between the terminal and a browser — which is most
+of them — needs a retry or a detour through a file.
+
+**Evidence.**
+```bash
+gsettings list-recursively guake.keybindings.local | grep -E 'clipboard|select'
+#   clipboard-copy  '<Control><Shift>c'
+#   clipboard-paste '<Control><Shift>v'
+#   select-all      '<Control><Shift>a'
+
+scripts/shortcuts -a | grep -i clipboard
+#   Ctrl+Shift+C   clipboard copy
+#   Ctrl+Shift+V   clipboard paste      <- no global shortcut shadows them
+
+wl-copy "probe" && wl-paste           # works: the compositor clipboard is healthy
+```
+
+So three things are already ruled out: the bindings exist, nothing global shadows them, and
+the Wayland clipboard itself works. That leaves the path between them.
+
+**Hypotheses, in order of likelihood.**
+1. **neru's evdev proxy leaking modifier state.** It sits in the input path and swallows
+   matched chords; a stuck `Ctrl`/`Shift` would make paste land as a different chord. Test by
+   stopping `neru.service` and repeating the paste ten times.
+2. **Bracketed paste into the TUI.** A multi-line paste arriving as one bracketed block can
+   be consumed as a single "line" by a readline-style loop, which looks exactly like "drops
+   the first line".
+3. **Clipboard ownership lost when Guake hides.** Wayland clipboard handoff for a window that
+   unmaps mid-transfer.
+
+**Workaround.** Paste through a file (`pbpaste`-style: `wl-paste > /tmp/x` then read it), or
+paste into a normal terminal window instead of the drop-down.
+
+**Next step.** Run the three tests above in order — they take five minutes each and
+hypothesis 1 is a one-line check. Record which one reproduces before changing any config.
+
+---
+
+<a id="bug-004"></a>
+## BUG-004 — Closing the lid ends the GNOME session
+
+**Status:** `open` · area: power management · detail in `runbooks/95-dgpu-sleep.md`
+
+**Symptom.** Sleep and wake work; the session does not survive. Wake lands on the GDM login
+screen with every window gone.
+
+**Evidence.** `gnome-shell` writes an apport report with `Signal: 11` one second after
+`Suspending...`; the kernel enters `s2idle` 27 s later, after the session has torn down.
+Two of the last three suspends did this.
+
+**Workaround.** Save before closing the lid, or `HandleLidSwitch=ignore` and accept the drain.
+
+**Next step.** The ranked experiments (disable the appindicator extension, stop `iptsd`, try a
+clean user) are in the runbook. Two suspends each — it is intermittent.
+
+---
+
+<a id="bug-005"></a>
+## BUG-005 — Bluetooth HFP playback is silent
+
+**Status:** `upstream` · area: audio · detail in `runbooks/90-bluetooth-audio.md`
+
+**Evidence.** HFP capture records clean; HFP playback is silent in mSBC and CVSD.
+`hci0: corrupted SCO packet` clusters around the A2DP ↔ HFP switch.
+
+**Workaround.** A2DP for playback, laptop microphone for capture, never select the headset
+mic.
+
+**Next step.** Marvell 88W8897 firmware territory. The useful contribution is a clean
+reproduction in the upstream bug tracker, not another local experiment.
+
+---
+
+<a id="bug-006"></a>
+## BUG-006 — Discrete GPU is never enumerated
+
+**Status:** `open` · area: graphics · detail in `runbooks/95-dgpu-sleep.md`
+
+**Evidence.** `surface dgpu id` → `Error: No discrete GPU found`; no `10de:` on the PCI bus;
+`nouveau` installed, not blacklisted, not loaded; the power switch node exists and is bound.
+
+**Workaround.** None needed for this workload — the machine runs on the Intel GPU.
+
+**Next step.** Run `scripts/dgpu-probe.sh` with the Performance Base attached; if a `10de:`
+device appears, the fix is loading `nouveau` at boot so the switch closes by itself.
+
+---
+
+<a id="bug-007"></a>
+## BUG-007 — Camera is 720p with uncalibrated colour
+
+**Status:** `upstream` · area: camera · detail in `runbooks/80-camera.md`
+
+**Evidence.** IPU3 viewfinder caps at 1280×720; libcamera ships no tuning file for
+ov5693/ov8865 at any released version.
+
+**Workaround.** `gamma=1.6` + saturation in the GStreamer chain (YAVG 84 → 127 measured).
+
+**Next step.** Nothing local will beat the missing calibration; contribute a tuning file or
+wait for one.
+
+---
+
+<a id="bug-008"></a>
+## BUG-008 — Camera portal cannot attach its permission dialog
+
+**Status:** `worked around` · area: camera / Firefox
+
+**Symptom.** Every `getUserMedia` returns `NotAllowedError` even with the camera enumerated.
+
+**Evidence.** GNOME log: *"Failed to associate portal window with parent window"* (GNOME 46).
+
+**Workaround.** `user_pref("media.webrtc.camera.allow-pipewire", false)` in the Firefox
+profile's `user.js`, so Firefox opens `/dev/video42` directly.
+
+**Next step.** Re-test after a GNOME upgrade; if the portal is fixed, drop the pref.
+
+---
+
+<a id="bug-009"></a>
+## BUG-009 — Tray icons vanish after logout
+
+**Status:** `worked around` · area: tray
+
+**Symptom.** After logging out and back in, the Hermes and Tailscale tray icons are gone until
+the session is restarted again.
+
+**Cause.** Both units are `PartOf=graphical-session.target`; `default.target` never re-fires
+that target afterwards under lingering.
+
+**Workaround.** `hermes-tray-watchdog.timer` restarts anything missing every two minutes, and
+`WantedBy=` lists `graphical-session.target` explicitly.
+
+**Next step.** None pressing — the watchdog makes it invisible. Worth revisiting if a future
+GNOME changes target semantics again.
+
+---
+
+## Recently fixed
+
+*(append-only: newest first)*
+
+| Date | Bug | What changed |
+|---|---|---|
+| — | — | nothing yet |
+
+---
+
+## Adding an entry
+
+Copy this skeleton, give it the next number, add a row to the index, and keep the anchor:
+
+```markdown
+<a id="bug-0NN"></a>
+## BUG-0NN — Short title
+
+**Status:** `open` · first seen YYYY-MM · area: ...
+
+**Symptom.** What you see, in the user's words.
+
+**Impact.** What it costs — time, a workaround, or a whole workflow.
+
+**Evidence.** The command and its actual output. Not a memory of it.
+
+**What has been tried.** So the next person does not repeat it.
+
+**Workaround.** What to do today.
+
+**Next step.** The cheapest experiment that would move this forward, in order.
+```
+
+When a bug is fixed: set `Status: fixed`, move the entry under *Recently fixed* with the date,
+and leave a one-line note saying what the actual cause was. Guessing wrong in the article is
+cheap; guessing wrong in the bug list costs somebody an afternoon.

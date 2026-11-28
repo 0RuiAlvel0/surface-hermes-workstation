@@ -176,3 +176,18 @@ They will. The repo is a snapshot of one good machine, not a policy. Two default
   `systemd/`, a verify check in `verify/`, and a line in the runbook. Anything that
   only exists in `~/.local/bin` will be lost at the next reinstall — which is the exact
   problem this repository exists to solve.
+
+---
+
+## 9. Keep `docs/BUGS.md` honest
+
+It is a living list, not prose. Two rules:
+
+- **Found a bug? Number it.** Add `BUG-NNN` with symptom, impact, the command that shows it,
+  what you tried, and the cheapest next experiment. Never renumber; never reuse a number.
+- **Fixed a bug? Move it, don't delete it.** Set `Status: fixed`, move it under *Recently
+  fixed* with the date and the actual cause. A deleted entry is how the same afternoon gets
+  spent twice.
+
+Never edit an entry to match current behaviour. If the behaviour is still broken, the entry
+still says so — that is the entire value of keeping this in git rather than in a blog post.

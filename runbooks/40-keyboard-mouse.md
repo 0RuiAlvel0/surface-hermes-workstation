@@ -4,6 +4,12 @@
 mouse action, and `w/a/s/d` scrolling without having to enter a separate mode.
 **Time:** 30 min. **This is the module people actually want.**
 
+> **State as of 2026-11, before you read on:** the *scroll* half of this module works and is
+> used daily. The *click* half works on sparse pages and fails on dense ones — labels miss
+> targets that expose nothing to the accessibility tree, and they overlap where targets are
+> packed. Do not promise full parity with a Windows hint-clicker; the gaps are
+> [BUG-001](../docs/BUGS.md#bug-001) and [BUG-002](../docs/BUGS.md#bug-002).
+
 ## The three constraints that shaped the design
 
 1. **Hints must land correctly on a 2× HiDPI Wayland screen.** AT-SPI reports *logical,
