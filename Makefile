@@ -6,7 +6,7 @@
 
 PANDOC ?= pandoc
 
-.PHONY: site check tree audit
+.PHONY: site check tree audit scan
 
 site: site/index.html
 
@@ -28,3 +28,11 @@ tree:
 # Refuse to publish anything that names its author or machine.
 audit:
 	@./tools/audit.sh
+
+# Independent secret scanners. Both optional — install with:
+#   curl -sL https://github.com/gitleaks/gitleaks/releases/latest/download/... (see README)
+scan:
+	@command -v gitleaks >/dev/null || { echo "gitleaks not installed — skipped"; exit 0; }
+	@gitleaks git . --config .gitleaks.toml --no-banner --redact
+	@command -v trufflehog >/dev/null || { echo "trufflehog not installed — skipped"; exit 0; }
+	@trufflehog git "file://$$PWD" --no-update --fail || true

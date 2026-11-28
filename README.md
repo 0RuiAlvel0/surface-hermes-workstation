@@ -338,8 +338,11 @@ tailnet suffixes, `100.64/10` addresses, MACs, token shapes, key material, long 
 git-ignored `.forbidden-words` file holding your account name, real name, email and device part
 numbers. The rules live in the script; your identifiers live only on your disk. It runs as a
 pre-commit hook too, so a leak cannot be introduced by a later commit, only by removing the
-hook. The blog post is this file. The HTML for the blog is generated from the Markdown, so
-there is one source of truth and no second copy to drift.
+hook. `make scan` then runs two independent secret scanners over the same history — gitleaks
+(rule-based, with one narrow allowlist for neru's high-entropy grid alphabet) and trufflehog
+(entropy- and verification-based) — because agreeing tools disagree usefully. The blog post is
+this file. The HTML for the blog is generated from the Markdown, so there is one source of
+truth and no second copy to drift.
 
 ---
 
