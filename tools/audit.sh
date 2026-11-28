@@ -70,7 +70,8 @@ echo "audit: $(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
 if git rev-parse --git-dir >/dev/null 2>&1; then
   check_rules tree "$(git grep -hIE '.' -- . 2>/dev/null)"
-  check_rules history "$(git log -p --all 2>/dev/null)"
+  # strip the `commit <sha>` header: a 40-hex hash is not a credential
+  check_rules history "$(git log -p --all 2>/dev/null | grep -vE '^commit [0-9a-f]{40}$')"
 
   bad=$(git log --format='%an <%ae>%n%cn <%ce>' 2>/dev/null | sort -u \
         | grep -vE '<[A-Za-z0-9._-]+@(localhost|example\.invalid)>$')
