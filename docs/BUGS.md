@@ -135,10 +135,26 @@ wl-copy "probe" && wl-paste           # works: the compositor clipboard is healt
 So three things are already ruled out: the bindings exist, nothing global shadows them, and
 the Wayland clipboard itself works. That leaves the path between them.
 
+There is one more piece of evidence, and it is the strongest lead: **this exact failure mode is
+already documented in neru's own config on this machine.**
+
+```toml
+[sticky_modifiers]
+# disabled: sticky-modifier tap detection appears to swallow Ctrl/Shift presses before
+# the global hotkey matcher sees them, so "Ctrl+Enter" / "Shift+Enter" never matched
+# (only "Alt+Enter" did). Re-enable if you want tap-to-latch modifiers back.
+enabled = false
+```
+
+With tap-to-latch enabled, a quick `Ctrl` tap was consumed before the matcher saw it — the same
+class of bug as "paste sometimes does nothing". It is disabled now, which means the obvious
+culprit is off, but the mechanism is proven to exist in this build's input path.
+
 **Hypotheses, in order of likelihood.**
-1. **neru's evdev proxy leaking modifier state.** It sits in the input path and swallows
-   matched chords; a stuck `Ctrl`/`Shift` would make paste land as a different chord. Test by
-   stopping `neru.service` and repeating the paste ten times.
+1. **neru's evdev proxy eating modifier presses.** Proven above for the latch case; the
+   question is whether the proxy also swallows a `Ctrl` that arrives marginally early during
+   normal use. Test by stopping `neru.service` and repeating the paste ten times. If it becomes
+   reliable, the fix is `excluded_apps` for the terminal, not a change of habits.
 2. **Bracketed paste into the TUI.** A multi-line paste arriving as one bracketed block can
    be consumed as a single "line" by a readline-style loop, which looks exactly like "drops
    the first line".
