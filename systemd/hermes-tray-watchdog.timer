@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically ensure the Hermes tray indicators are running
+
+[Timer]
+OnStartupSec=15s
+OnUnitInactiveSec=2min
+AccuracySec=5s
+Unit=hermes-tray-watchdog.service
+
+[Install]
+WantedBy=timers.target

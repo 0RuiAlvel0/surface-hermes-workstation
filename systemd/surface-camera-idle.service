@@ -1,0 +1,7 @@
+[Unit]
+Description=Stop the Surface camera bridge when it is no longer in use
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/surface-cam-idle-check.sh
+Nice=10

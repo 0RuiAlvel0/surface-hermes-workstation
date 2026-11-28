@@ -1,0 +1,16 @@
+[Unit]
+Description=Tailscale System Tray
+Documentation=https://tailscale.com/kb/1597/linux-systray
+Requires=dbus.service
+After=dbus.service graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tailscale systray --theme dark:nobg
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target graphical-session.target

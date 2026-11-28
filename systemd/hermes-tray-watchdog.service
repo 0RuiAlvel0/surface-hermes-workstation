@@ -1,0 +1,6 @@
+[Unit]
+Description=Hermes tray watchdog (restart indicators if they are not running)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user --no-block start hermes-session-tray.service hermes-crash-tray.service tailscale-systray.service

@@ -1,0 +1,153 @@
+{
+  "name": "surface-hermes-workstation",
+  "version": "0.1.0",
+  "description": "Turn a stock Ubuntu 24.04 install into the keyboard-first, agent-first workstation described in README.md. Every module is idempotent: detect, apply, verify.",
+  "target": {
+    "os": "Ubuntu 24.04 LTS",
+    "desktop": "GNOME 46 on Wayland",
+    "hardware_reference": "Microsoft Surface Book 1 (Performance Base)"
+  },
+  "rules": [
+    "Run modules in the order listed. Later modules assume earlier ones verified green.",
+    "Run the module's verify script BEFORE applying it. Already green = skip the whole module.",
+    "Never report a module done without running its verify script and pasting its output.",
+    "If a verify fails, stop and report. Do not continue to dependent modules.",
+    "Anything marked \"destructive\": true needs explicit human confirmation first."
+  ],
+  "modules": [
+    {
+      "id": "00-preflight",
+      "title": "Preflight: inventory, identity, backups",
+      "runbook": "runbooks/00-preflight.md",
+      "verify": "verify/00-preflight.sh",
+      "requires": [],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 15
+    },
+    {
+      "id": "05-disk-encryption",
+      "title": "Disk encryption (installer-time LUKS + optional TPM2 unlock)",
+      "runbook": "runbooks/05-disk-encryption.md",
+      "verify": "verify/05-disk-encryption.sh",
+      "requires": [],
+      "hardware_gate": null,
+      "sudo": true,
+      "destructive": true,
+      "est_minutes": 30,
+      "note": "Cannot be applied to a live root filesystem. Must be decided at OS install time."
+    },
+    {
+      "id": "10-base-os",
+      "title": "linux-surface kernel, iptsd, surface-control",
+      "runbook": "runbooks/10-base-os.md",
+      "verify": "verify/10-base-os.sh",
+      "requires": ["00-preflight", "05-disk-encryption"],
+      "hardware_gate": "surface",
+      "sudo": true,
+      "destructive": false,
+      "est_minutes": 25
+    },
+    {
+      "id": "20-hermes",
+      "title": "Hermes Agent install, gateway service, plugin",
+      "runbook": "runbooks/20-hermes.md",
+      "verify": "verify/20-hermes.sh",
+      "requires": ["10-base-os"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 20
+    },
+    {
+      "id": "30-guake-session-tray",
+      "title": "Guake summon hook, session tray, crash tray, watchdog",
+      "runbook": "runbooks/30-guake-session-tray.md",
+      "verify": "verify/30-guake-session-tray.sh",
+      "requires": ["20-hermes"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 25
+    },
+    {
+      "id": "40-keyboard-mouse",
+      "title": "neru: hint / grid / bisect / scroll without a mouse",
+      "runbook": "runbooks/40-keyboard-mouse.md",
+      "verify": "verify/40-keyboard-mouse.sh",
+      "requires": ["30-guake-session-tray"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 30
+    },
+    {
+      "id": "50-shortcuts-webapps",
+      "title": "Super-key app map: webapps, focus-or-run, camera + tailscale toggles",
+      "runbook": "runbooks/50-shortcuts-webapps.md",
+      "verify": "verify/50-shortcuts-webapps.sh",
+      "requires": ["40-keyboard-mouse"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 20
+    },
+    {
+      "id": "60-tailscale",
+      "title": "Tailscale: daemon, tray, GTK switch panel, network diagnostics",
+      "runbook": "runbooks/60-tailscale.md",
+      "verify": "verify/60-tailscale.sh",
+      "requires": ["50-shortcuts-webapps"],
+      "hardware_gate": null,
+      "sudo": true,
+      "destructive": false,
+      "est_minutes": 20
+    },
+    {
+      "id": "70-onedrive",
+      "title": "OneDrive as a local folder: rclone VFS mount, encrypted config",
+      "runbook": "runbooks/70-onedrive.md",
+      "verify": "verify/70-onedrive.sh",
+      "requires": ["60-tailscale"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 30
+    },
+    {
+      "id": "80-camera",
+      "title": "Surface IPU3 camera -> libcamera -> v4l2loopback, on demand",
+      "runbook": "runbooks/80-camera.md",
+      "verify": "verify/80-camera.sh",
+      "requires": ["70-onedrive"],
+      "hardware_gate": "surface",
+      "sudo": true,
+      "destructive": false,
+      "est_minutes": 40
+    },
+    {
+      "id": "90-bluetooth-audio",
+      "title": "Bluetooth audio: A2DP working, HFP playback dead — the arrangement that works",
+      "runbook": "runbooks/90-bluetooth-audio.md",
+      "verify": "verify/90-bluetooth-audio.sh",
+      "requires": ["80-camera"],
+      "hardware_gate": null,
+      "sudo": false,
+      "destructive": false,
+      "est_minutes": 15
+    },
+    {
+      "id": "95-dgpu-sleep",
+      "title": "The two that still bite: dGPU enumeration and session loss on lid close",
+      "runbook": "runbooks/95-dgpu-sleep.md",
+      "verify": "verify/95-dgpu-sleep.sh",
+      "requires": ["90-bluetooth-audio"],
+      "hardware_gate": "surface",
+      "sudo": true,
+      "destructive": false,
+      "est_minutes": 20,
+      "note": "Diagnostic only. Both are documented known limits, not fixes."
+    }
+  ]
+}

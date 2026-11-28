@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# webapp — run a web site as a standalone, chromeless app window (Chrome/Chromium)
+#
+#   webapp word          focus Word if already open, otherwise launch it
+#   webapp --new word    always open a fresh window
+#   webapp --list        list defined apps
+#
+# Config file: ~/.config/webapps/<name>.conf with
+#   URL=...         (required)
+#   LABEL=Word      (label, defaults to <name>)
+#   CLASS=word      (WM_CLASS, defaults to <name>; the matching .desktop file
+#                    must set StartupWMClass to the same value)
+set -uo pipefail
+
+conf_dir="${XDG_CONFIG_HOME:-$HOME/.config}/webapps"
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/webapps"
+helper="$HOME/.local/bin/webapp_win.py"
+focuser="$HOME/.local/bin/focus_window"
+
+force_new=0
+if [ "${1:-}" = "--new" ]; then force_new=1; shift; fi
+
+if [ "${1:-}" = "--list" ] || [ -z "${1:-}" ]; then
+    echo "available web apps:"
+    for f in "$conf_dir"/*.conf; do [ -e "$f" ] && echo "  $(basename "$f" .conf)"; done
+    exit 0
+fi
+
+name=$1; shift
+conf="$conf_dir/$name.conf"
+if [ ! -r "$conf" ]; then
+    echo "webapp: no config for '$name' ($conf)" >&2
+    exit 2
+fi
+# shellcheck disable=SC1090
+. "$conf"
+: "${URL:?config must set URL}"
+LABEL=${LABEL:-$name}
+CLASS=${CLASS:-$name}
+
+# Already open? Raise that window instead of spawning a second copy. focus_window
+# covers both XWayland (webapp_win.py / EWMH) and Wayland-native windows (the
+# "Webapp Focus" shell extension) — Chrome runs Wayland-native since ~150, so the
+# X11 route alone silently stopped finding app windows.
+if [ "$force_new" -eq 0 ] && [ -x "$focuser" ]; then
+    "$focuser" "$CLASS" && exit 0
+fi
+
+# Prefer a system-installed browser, fall back to the user-local unpacked one.
+chrome=""
+for c in /usr/bin/google-chrome-stable /usr/bin/google-chrome \
+         /usr/bin/chromium /usr/bin/chromium-browser \
+         "$HOME/.local/opt/google-chrome/opt/google/chrome/google-chrome"; do
+    if [ -x "$c" ]; then chrome=$c; break; fi
+done
+[ -n "$chrome" ] || { echo "webapp: no Chrome/Chromium binary found" >&2; exit 1; }
+
+# One private profile per app: its own cookies/session, its own WM_CLASS so
+# GNOME gives it its own dock icon and window grouping.
+profile="$data_dir/$name/profile"
+mkdir -p "$profile"
+
+# Keep target=_blank / window.open() navigations inside this window: that needs
+# an extension, Chrome 137+ refuses --load-extension, and a CDP load lasts one
+# session — so the unpacked extension lives in the profile's Preferences. We
+# only get here when this app has no window open (the focus check above), which
+# is the safe moment to write Preferences: Chrome rewrites them on exit.
+"$HOME/.local/bin/webapp_ensure_ext.py" "$profile" >/dev/null 2>&1 || true
+
+exec "$chrome" \
+    --app="$URL" \
+    --user-data-dir="$profile" \
+    --class="$CLASS" \
+    --no-first-run \
+    --no-default-browser-check \
+    --disable-features=PrivacySandboxSettings4,ChromeWhatsNewUI \
+    --disable-session-crashed-bubble \
+    --hide-crash-restore-bubble \
+    "$@"

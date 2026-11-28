@@ -1,0 +1,20 @@
+# Per-machine facts, never published
+machine.md
+
+# Your own identifiers — the local half of tools/audit.sh
+.forbidden-words
+
+# Never commit credentials
+config/rclone/rclone.conf
+*.env
+.env
+auth.json
+
+# Site build output
+site/*.html
+site/build/
+
+# Local noise
+*.log
+*.bak
+__pycache__/

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# focus_window <wm-class|app-id>  — raise an existing window; exit 0 if one was raised
+#
+# Two backends, because "focus an app window" means two different things here:
+#   1. X11 / XWayland clients  -> webapp_win.py (EWMH _NET_ACTIVE_WINDOW)
+#   2. native Wayland clients  -> the "Webapp Focus" GNOME Shell extension
+#      (Chrome 150+ and most GTK4 apps are Wayland-native: they have no X window
+#       at all, so the X11 route simply cannot see them)
+set -uo pipefail
+
+cls=${1:-}
+[ -n "$cls" ] || { echo "usage: focus_window <wm-class>" >&2; exit 2; }
+
+live_x11=0
+if [ -n "${XAUTHORITY:-}${DISPLAY:-}" ]; then live_x11=1; fi
+
+if [ "$live_x11" -eq 1 ] && [ -x "${XDG_BIN_HOME:-$HOME/.local/bin}/webapp_win.py" ]; then
+    helper="${XDG_BIN_HOME:-$HOME/.local/bin}/webapp_win.py"
+    if wid=$("$helper" find "$cls" 2>/dev/null) && [ -n "$wid" ]; then
+        "$helper" focus "$wid" 2>/dev/null && exit 0
+    fi
+fi
+
+if command -v gdbus >/dev/null 2>&1; then
+    out=$(gdbus call --timeout 2 \
+            --session --dest org.gnome.Shell \
+            --object-path /org/gnome/Shell/WebappFocus \
+            --method org.gnome.WebappFocus.Activate "$cls" 2>/dev/null) || exit 1
+    case "$out" in
+        *true*) exit 0 ;;
+    esac
+fi
+exit 1

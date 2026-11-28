@@ -1,0 +1,14 @@
+[Unit]
+Description=Hermes crash tray indicator (StatusNotifierItem)
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3.12 %h/.local/share/hermes/scripts/crash_tray.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target graphical-session.target

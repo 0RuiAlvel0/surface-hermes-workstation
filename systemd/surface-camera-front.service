@@ -1,0 +1,14 @@
+[Unit]
+Description=Surface Book front camera bridge (IPU3 -> /dev/video42)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/surface-cam-front.sh
+Restart=always
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target

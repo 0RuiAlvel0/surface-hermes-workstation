@@ -1,0 +1,24 @@
+# rclone.conf.example — template only. Never commit a real config.
+#
+# Produce a working one with `rclone config` (see runbooks/70-onedrive.md),
+# then encrypt it with `rclone config encryption set`. The encrypted file looks
+# like this:
+#
+#   # Encrypted rclone configuration File
+#   RCLONE_ENCRYPT_V0:
+#   <base64 blob>
+#
+# The blob is useless without the password, which lives in the login keyring:
+#
+#   secret-tool store --label='rclone config' service rclone purpose config-encryption
+#
+# Plaintext shape, for reference (do not copy this as-is — the token is the
+# credential that grants full access to the drive):
+
+[onedrive]
+type = onedrive
+client_id =
+client_secret =
+token = {"access_token":"…","token_type":"Bearer","refresh_token":"…","expiry":"…"}
+drive_id = b!…
+drive_type = personal

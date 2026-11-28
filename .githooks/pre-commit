@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# pre-commit — block a commit that would publish who built this or what machine it is.
+#
+# Enable once per clone:
+#   git config core.hooksPath .githooks
+#
+# The audit is cheap (grep over tracked files + log) so it runs on every commit.
+# Bypass with `git commit --no-verify` only when you have read the failure and
+# decided the match is a false positive — then fix the rule, not the habit.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! ./tools/audit.sh -q; then
+  cat <<'MSG'
+
+commit blocked by tools/audit.sh.
+
+If the match is a false positive, widen the rule in tools/audit.sh and commit that
+fix first. Do not use --no-verify to get past a real identifier: git keeps the
+object forever, and a rewritten history is the only cure.
+MSG
+  exit 1
+fi

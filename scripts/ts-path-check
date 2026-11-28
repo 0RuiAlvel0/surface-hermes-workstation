@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# ts-path-check — is this network filtering the Tailscale control plane?
+# Usage: ts-path-check
+# Exit 0 = control plane reachable (tailscale can log in), 1 = filtered.
+set -uo pipefail
+
+host=controlplane.tailscale.com
+printf 'network : %s / %s\n' \
+  "$(nmcli -t -f NAME connection show --active 2>/dev/null | head -1)" \
+  "$(ip -4 -br addr | awk '/^wlp|^eth|^enp/{print $3; exit}')"
+
+mapfile -t ips < <(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
+if [ ${#ips[@]} -eq 0 ]; then echo "DNS     : FAILED to resolve $host"; exit 1; fi
+
+reachable=0
+# probe at most 3 addresses so the check finishes in ~10s
+for ip in "${ips[@]:0:3}"; do
+  if timeout 4 openssl s_client -connect "$ip:443" -servername "$host" </dev/null >/dev/null 2>&1; then
+    echo "verdict : control plane OK via $ip — Tailscale can log in here"
+    reachable=1
+    break
+  fi
+done
+
+if [ $reachable -eq 0 ]; then
+  tcp=0
+  for ip in "${ips[@]}"; do
+    if timeout 3 nc -z "$ip" 443 >/dev/null 2>&1; then tcp=1; break; fi
+  done
+  if [ $tcp -eq 1 ]; then
+    echo "verdict : TCP 443 opens but the TLS handshake for $host is dropped"
+    echo "          => TLS-SNI filter on this network. Not a local config problem."
+  else
+    echo "verdict : cannot even open TCP 443 to $host"
+    echo "          => IP/route block or dead uplink."
+  fi
+  exit 1
+fi

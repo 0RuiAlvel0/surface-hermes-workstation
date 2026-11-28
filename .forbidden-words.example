@@ -1,0 +1,14 @@
+# .forbidden-words.example — copy to `.forbidden-words` (git-ignored) and fill in.
+#
+# One identifier per line, matched case-insensitively as a fixed string across
+# the tracked files and the entire git history. Put here everything that is
+# yours and must never appear in a published repo:
+#
+#   your-account-name      (it leaks through /home/<name>, unit files, hook scripts)
+#   Your Real Name         (git author metadata is the usual way this escapes)
+#   you@example.com
+#   DEVICE-SERIAL-OR-PART-NUMBER
+#   your-tailnet-name      (belt and braces: the audit matches tailnet suffixes too)
+#
+# tools/audit.sh stays free of these strings on purpose — a checker that carries
+# the secret publishes it. This file is where they belong.

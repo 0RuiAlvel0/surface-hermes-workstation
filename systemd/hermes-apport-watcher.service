@@ -1,0 +1,11 @@
+[Unit]
+Description=Hermes Apport Crash Watcher
+After=default.target
+
+[Service]
+ExecStart=%h/.local/share/hermes/scripts/watch_apport.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

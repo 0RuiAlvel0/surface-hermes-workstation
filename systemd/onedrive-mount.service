@@ -1,0 +1,33 @@
+[Unit]
+Description=OneDrive mount (rclone VFS, on-demand)
+Documentation=https://rclone.org/commands/rclone_mount/
+After=network-online.target gnome-keyring-daemon.service
+Wants=network-online.target gnome-keyring-daemon.service
+# keep retrying: at boot the login keyring is locked until PAM unlocks it
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# %t is /run/user/<uid>; secret-tool needs the session bus to reach the keyring
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecStartPre=/bin/mkdir -p %h/OneDrive %h/.cache/rclone
+ExecStart=%h/.local/bin/rclone mount onedrive: %h/OneDrive \
+  --config %h/.config/rclone/rclone.conf \
+  --password-command="secret-tool lookup service rclone purpose config-encryption" \
+  --vfs-cache-mode full \
+  --vfs-cache-max-size 20G \
+  --vfs-cache-max-age 72h \
+  --vfs-cache-poll-interval 5m \
+  --dir-cache-time 1h \
+  --poll-interval 15s \
+  --exclude "/Personal Vault/**" \
+  --umask 022 \
+  --log-file %h/.cache/rclone/onedrive-mount.log \
+  --log-level INFO
+ExecStop=/bin/fusermount3 -uz %h/OneDrive
+Restart=always
+RestartSec=15
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

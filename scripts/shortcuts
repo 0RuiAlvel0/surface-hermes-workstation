@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""shortcuts — print every keyboard shortcut this desktop currently has.
+
+Two kinds, and they do not behave the same:
+
+  * application shortcuts = GNOME custom shortcuts
+    (org.gnome.settings-daemon.plugins.media-keys). Grabbed by the compositor,
+    so they fire no matter which window has focus.
+  * Guake's own bindings. `global` ones are grabbed by Guake itself (X11 grabs,
+    which is why the toggle lives in the list above instead); `local` ones are
+    GTK accelerators that only work while a Guake window has focus.
+
+usage: shortcuts [-a|--all] [-q|--quiet]
+  (no flags)  the application shortcuts only
+  -a          also show Guake's own bindings: its global ones, its in-window
+              accelerators, and any of them a global shortcut shadows; also
+              lists Guake actions whose key is unbound
+  -q          drop the command column (easy to grep/pipe)
+"""
+
+import ast
+import os
+import shutil
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+GS = "org.gnome.settings-daemon.plugins.media-keys"
+GUAKE_GLOBAL = "guake.keybindings.global"
+GUAKE_LOCAL = "guake.keybindings.local"
+
+MODS = {"super": "Super", "control": "Ctrl", "primary": "Ctrl",
+        "shift": "Shift", "alt": "Alt", "mod1": "Alt", "mod4": "Super"}
+KEYS = {"return": "Enter", "enter": "Enter", "escape": "Esc", "space": "Space",
+        "grave": "`", "asciitilde": "~", "apostrophe": "'", "quotedbl": '"',
+        "minus": "-", "equal": "=", "plus": "+", "comma": ",", "period": ".",
+        "slash": "/", "backslash": "\\", "semicolon": ";", "bracketleft": "[",
+        "bracketright": "]", "page_up": "PgUp", "page_down": "PgDn",
+        "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+        "home": "Home", "end": "End", "tab": "Tab", "backspace": "Backspace",
+        "delete": "Del", "insert": "Ins"}
+
+
+def gs_get(schema, key):
+    """Read one gsettings value, unquoted; None when the schema/key is absent."""
+    try:
+        out = subprocess.run(["gsettings", "get", schema, key],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+    if len(out) >= 2 and out[0] == out[-1] == "'":
+        return out[1:-1]
+    return out
+
+
+def gs_list(schema):
+    """All (key, value) pairs of a schema, values unquoted; [] if absent."""
+    try:
+        out = subprocess.run(["gsettings", "list-recursively", schema],
+                             capture_output=True, text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+    pairs = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) != 3:
+            continue
+        key, value = parts[1], parts[2].strip()
+        if len(value) >= 2 and value[0] == value[-1] == "'":
+            value = value[1:-1]
+        pairs.append((key, value))
+    return pairs
+
+
+def pretty(accel):
+    """'<Super><Shift>Page_Up' -> 'Super+Shift+PgUp'."""
+    if not accel:
+        return "(unbound)"
+    out, rest = [], accel
+    while rest.startswith("<"):
+        end = rest.find(">")
+        if end < 0:
+            break
+        out.append(MODS.get(rest[1:end].lower(), rest[1:end]))
+        rest = rest[end + 1:]
+    if rest:
+        out.append(KEYS.get(rest.lower(), rest.upper() if len(rest) == 1 else rest))
+    return "+".join(out)
+
+
+def chord(accel):
+    """Normalised form for comparing two accelerators."""
+    return pretty(accel).lower()
+
+
+def app_shortcuts():
+    raw = gs_get(GS, "custom-keybindings") or "[]"
+    try:
+        paths = ast.literal_eval(raw)
+    except (ValueError, SyntaxError):
+        return []
+    rows = []
+    for path in paths:
+        schema = GS + ".custom-keybinding:" + path
+        rows.append({
+            "name": gs_get(schema, "name") or path.rstrip("/").rsplit("/", 1)[-1],
+            "binding": gs_get(schema, "binding") or "",
+            "command": (gs_get(schema, "command") or "").replace(HOME, "~"),
+            "path": path,
+        })
+    return rows
+
+
+def table(rows, heads, quiet=False):
+    """rows: list of tuples matching heads (quiet drops trailing columns)."""
+    if quiet:
+        rows = [r[:2] for r in rows]
+        heads = heads[:2]
+    widths = [max([len(str(h))] + [len(str(r[i])) for r in rows])
+              for i, h in enumerate(heads)]
+    lines = ["  " + "  ".join(str(h).ljust(widths[i]) for i, h in enumerate(heads)),
+             "  " + "  ".join("-" * w for w in widths)]
+    for r in rows:
+        lines.append("  " + "  ".join(str(c).ljust(widths[i])
+                                       for i, c in enumerate(r)))
+    return [l.rstrip() for l in lines]
+
+
+def main(argv):
+    if any(a in ("-h", "--help") for a in argv):
+        print(__doc__.strip())
+        return
+    show_all = any(a in ("-a", "--all") for a in argv)
+    quiet = any(a in ("-q", "--quiet") for a in argv)
+    with_guake = show_all
+
+    apps = app_shortcuts()
+    apps_sorted = sorted(apps, key=lambda r: pretty(r["binding"]))
+    guake_global = gs_list(GUAKE_GLOBAL) if with_guake else []
+    guake_local = gs_list(GUAKE_LOCAL) if with_guake else []
+
+    print("Application shortcuts — global, fire with any window focused")
+    if apps_sorted:
+        print("\n".join(table(
+            [(pretty(r["binding"]), r["name"], r["command"]) for r in apps_sorted],
+            ("KEY", "ACTION", "COMMAND"), quiet)))
+    else:
+        print("  (none)")
+
+    if guake_global:
+        bound = [(pretty(v), k) for k, v in guake_global if v]
+        unbound = [k for k, v in guake_global if not v]
+        print("\nGuake — global (grabbed by Guake itself)")
+        if bound:
+            print("\n".join(table(bound, ("KEY", "ACTION"), quiet)))
+        if unbound and show_all:
+            print("  unbound: " + ", ".join(sorted(unbound)))
+        elif not bound and unbound:
+            print("  (all unbound: %s — see the application shortcuts above)"
+                  % ", ".join(sorted(unbound)))
+
+    if guake_local:
+        print("\nGuake — inside a Guake window (only while Guake has focus)")
+        bound = sorted([(pretty(v), k.replace("-", " ")) for k, v in guake_local if v],
+                       key=lambda r: r[0])
+        print("\n".join(table(bound, ("KEY", "ACTION"), quiet)))
+
+    # A global shortcut wins over Guake's own accelerator on the same chord:
+    # mutter consumes the key before the Guake window ever sees it.
+    gapp = {chord(r["binding"]): r for r in apps if r["binding"]}
+    clashes = [(pretty(v), k, gapp[chord(v)]["name"])
+               for k, v in list(guake_global) + list(guake_local)
+               if v and chord(v) in gapp]
+    if clashes:
+        print("\nShadowed — the global shortcut wins, Guake never sees the key")
+        print("\n".join(table([(c, a, "'%s' takes it" % n) for c, a, n in clashes],
+                              ("KEY", "GUAKE ACTION", "WON BY"))))
+
+    if not shutil.which("gsettings"):
+        print("\nwarning: gsettings not found — nothing above is live", file=sys.stderr)
+
+
+main(sys.argv[1:])

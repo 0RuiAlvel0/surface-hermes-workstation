@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# focus-or-run <wm-class> <command...>
+#
+# Raise the window whose WM_CLASS class part matches <wm-class>; if no such
+# window exists, run <command>. Handy target for a desktop shortcut so one key
+# behaves like Windows' "bring the app up" (focus if open, start if not).
+set -uo pipefail
+
+if [ $# -lt 2 ]; then
+    echo "usage: focus-or-run <wm-class> <command...>" >&2
+    exit 2
+fi
+
+cls=$1; shift
+focuser="${XDG_BIN_HOME:-$HOME/.local/bin}/focus_window"
+
+if [ -x "$focuser" ] && "$focuser" "$cls"; then
+    exit 0
+fi
+
+exec "$@"

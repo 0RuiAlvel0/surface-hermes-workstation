@@ -1,0 +1,6 @@
+#!/bin/sh
+# sudo -A askpass helper: prompt for the user's password in a GUI dialog.
+# sudo reads the password from our stdout; it never passes through the caller.
+exec /usr/bin/zenity --password \
+    --title="Tailscale administrator rights" \
+    --timeout=120
