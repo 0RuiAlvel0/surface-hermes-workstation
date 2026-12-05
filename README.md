@@ -1,5 +1,9 @@
 # A Surface Book, Linux, and an agent that lives in the machine
 
+**The guide, in order:** [`docs/README.md`](docs/README.md) — all thirteen runbooks, grouped
+by phase, with what each one does, how long it takes, and a by-symptom index. This page is
+the story; that one is the map.
+
 This is written on a 2015 Microsoft Surface Book — Core i7-6600U, 16 GB, a 3000×2000 panel,
 with a Dell P2421D 2560×1440 on a Surface Dock — running Ubuntu 24.04 with a kernel Microsoft
 never shipped. I do not open applications from a launcher: I press `Super+Enter`, an agent
@@ -426,7 +430,7 @@ systemd/           user units
 config/            neru, webapps, the session-status plugin, rclone template, keybindings
 verify/            one check per module + verify-all
 tools/             audit.sh — identifier scan behind `make audit`
-docs/              KNOWN-LIMITS.md (the ceiling) + BUGS.md (the numbered open list)
+docs/              README.md (the map) + KNOWN-LIMITS.md (the ceiling) + BUGS.md (open list)
 ```
 
 Two design rules make it work:

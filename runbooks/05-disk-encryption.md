@@ -71,3 +71,8 @@ Turning encryption *off* is also a reinstall. Treat this as one-way.
 - Full-disk encryption does not protect a *running, unlocked* machine — which is why
   module 80's on-demand camera bridge exists, and why the rclone config in module 70 is
   encrypted at rest rather than trusted to file permissions.
+
+---
+
+[← 00 · Preflight](00-preflight.md) · [All modules](../docs/README.md) · [10 · Base OS →](10-base-os.md)
+<!-- module-nav -->

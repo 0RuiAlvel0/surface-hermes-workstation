@@ -129,3 +129,8 @@ fusermount3 -uz ~/OneDrive
   running as you. That is exactly why the config is encrypted and the password lives in the
   keyring — and why the keyring password is the only thing standing between a piece of
   malware running as you and your whole drive.
+
+---
+
+[← 60 · Tailscale](60-tailscale.md) · [All modules](../docs/README.md) · [80 · Camera →](80-camera.md)
+<!-- module-nav -->

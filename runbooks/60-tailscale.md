@@ -101,3 +101,8 @@ sudo tailscale down && sudo tailscale logout
   does identify your tailnet — redact it before pasting screenshots into a blog post.
 - If `tailscale status` hangs, it is almost always DNS: check `resolvectl status` before
   anything else.
+
+---
+
+[← 50 · Super map](50-shortcuts-webapps.md) · [All modules](../docs/README.md) · [70 · OneDrive →](70-onedrive.md)
+<!-- module-nav -->

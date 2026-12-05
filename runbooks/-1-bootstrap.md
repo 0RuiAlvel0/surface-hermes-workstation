@@ -238,3 +238,8 @@ Reinstall. Encryption is one-way, and there is nothing else here to undo.
   is the design working, not a failure to install something.
 - Surface Book 1 specifically: closing the lid ends the GNOME session. That is a known
   limit (module 95), not something this bootstrap can fix.
+
+---
+
+[All modules](../docs/README.md) · [00 · Preflight →](00-preflight.md)
+<!-- module-nav -->

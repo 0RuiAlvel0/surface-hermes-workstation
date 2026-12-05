@@ -115,3 +115,8 @@ gsettings reset org.gnome.settings-daemon.plugins.media-keys custom-keybindings
   are better as a normal tab.
 - `Super+C` for the camera is a privacy control, not a launch key: it starts and stops the
   bridge (module 80) so the sensor does not run while idle.
+
+---
+
+[← 40 · Keyboard mouse](40-keyboard-mouse.md) · [All modules](../docs/README.md) · [60 · Tailscale →](60-tailscale.md)
+<!-- module-nav -->

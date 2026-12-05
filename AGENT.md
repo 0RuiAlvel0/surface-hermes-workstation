@@ -186,6 +186,11 @@ They will. The repo is a snapshot of one good machine, not a policy. Two default
   `systemd/`, a verify check in `verify/`, and a line in the runbook. Anything that
   only exists in `~/.local/bin` will be lost at the next reinstall — which is the exact
   problem this repository exists to solve.
+- **Keep the map current.** A new module needs four things outside its own runbook: an
+  entry in `manifest.json`, a row in `docs/README.md`, its verify script, and a
+  `← prev · All modules · next →` footer — which also means updating the footer of the
+  runbook that now precedes it. A module nobody can find from the index is a module
+  nobody runs.
 
 ---
 

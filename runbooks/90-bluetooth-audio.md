@@ -99,3 +99,8 @@ Nothing to roll back: this module sets defaults, it does not patch anything.
 
 Diagnosing audio properly (realtime priority, xrun counters, PSI, codec airtime) is its own
 skill: `linux-audio-dropout-diagnostics`.
+
+---
+
+[← 80 · Camera](80-camera.md) · [All modules](../docs/README.md) · [95 · dGPU + sleep →](95-dgpu-sleep.md)
+<!-- module-nav -->

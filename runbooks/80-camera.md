@@ -152,3 +152,8 @@ sudo rm /etc/modprobe.d/v4l2loopback.conf /etc/modules-load.d/v4l2loopback.conf
 - Diagnostic that settles "is it the camera or the app": a local page that enumerates
   devices, calls `getUserMedia`, draws a canvas frame and POSTs it to a tiny HTTP server.
   `getSettings` reporting `frameRate:15, width:1280, height:720` proves the whole path.
+
+---
+
+[← 70 · OneDrive](70-onedrive.md) · [All modules](../docs/README.md) · [90 · Bluetooth audio →](90-bluetooth-audio.md)
+<!-- module-nav -->

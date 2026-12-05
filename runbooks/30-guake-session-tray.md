@@ -108,3 +108,8 @@ gsettings reset guake.general startup-script
 - **This is the piece that makes the rest maintainable.** A camera bridge that died, an
   agent waiting on an answer, a crash from three days ago — all visible without opening a
   log. It is also how the sleep bug in module 95 was finally pinned down.
+
+---
+
+[← 20 · Hermes](20-hermes.md) · [All modules](../docs/README.md) · [40 · Keyboard mouse →](40-keyboard-mouse.md)
+<!-- module-nav -->

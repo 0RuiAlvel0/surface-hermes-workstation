@@ -80,3 +80,8 @@ The single most expensive failure mode in a guide like this is *silent inapplica
 running a Surface-specific fix on a ThinkPad, or a PipeWire fix on a PulseAudio box.
 The recon table in `AGENT.md` §1 exists to make the agent say "this does not apply here"
 instead of inventing a plausible result.
+
+---
+
+[← -1 · Bootstrap](-1-bootstrap.md) · [All modules](../docs/README.md) · [05 · Disk encryption →](05-disk-encryption.md)
+<!-- module-nav -->

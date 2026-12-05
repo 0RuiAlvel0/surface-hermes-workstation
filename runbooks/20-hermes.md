@@ -81,3 +81,8 @@ hermes gateway uninstall
 - `~/.hermes/.env` should be mode 600. The agent reads it; nothing else needs to.
 - Profiles live under `~/.hermes/profiles/<name>/` and are independent. If you run more
   than one, the commands above take `--profile`.
+
+---
+
+[← 10 · Base OS](10-base-os.md) · [All modules](../docs/README.md) · [30 · Guake + trays →](30-guake-session-tray.md)
+<!-- module-nav -->

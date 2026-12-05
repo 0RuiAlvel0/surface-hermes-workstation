@@ -103,3 +103,8 @@ mv ~/.config/neru/config.toml ~/.config/neru/config.toml.bak
   neru survives, but its listeners are rebuilt; a restart is the fallback.
 - `neru doctor` is the first thing to run when hints stop appearing — it separates
   accessibility, compositor, and config problems.
+
+---
+
+[← 30 · Guake + trays](30-guake-session-tray.md) · [All modules](../docs/README.md) · [50 · Super map →](50-shortcuts-webapps.md)
+<!-- module-nav -->

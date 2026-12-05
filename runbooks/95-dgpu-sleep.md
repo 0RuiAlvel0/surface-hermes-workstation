@@ -137,3 +137,8 @@ Because the honest version of a setup guide ends with the things that do not wor
 and explained, rather than implying everything does. A reader who hits the same crash now
 has: the symptom, the log signature, the crash file, the ruled-out causes, and two
 workarounds. That is worth more than a third "10 tips to speed up Linux" post.
+
+---
+
+[← 90 · Bluetooth audio](90-bluetooth-audio.md) · [All modules](../docs/README.md)
+<!-- module-nav -->

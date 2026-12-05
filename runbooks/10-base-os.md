@@ -108,3 +108,8 @@ kernel does not boot.
   stale instance can hold the hidraw device after a rough shutdown.
 - Do **not** install NVIDIA drivers here. See module 95: on this machine there is no
   enumerated GPU to drive.
+
+---
+
+[← 05 · Disk encryption](05-disk-encryption.md) · [All modules](../docs/README.md) · [20 · Hermes →](20-hermes.md)
+<!-- module-nav -->
