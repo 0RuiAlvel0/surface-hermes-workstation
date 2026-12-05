@@ -53,7 +53,7 @@ installed yet.
 | 70 | [OneDrive](../runbooks/70-onedrive.md) | `~/OneDrive` as an on-demand rclone VFS mount, with the config encrypted at rest and the key in the login keyring. | 30 min |
 | 80 | [Camera](../runbooks/80-camera.md) | IPU3 sensors through libcamera into `v4l2loopback`, 720p, running only while in use. On `Super+C`. | 40 min |
 | 90 | [Bluetooth audio](../runbooks/90-bluetooth-audio.md) | A2DP playback that holds, the microphone arrangement that works on calls, and why HFP playback does not. | 15 min |
-| 95 | [dGPU and suspend](../runbooks/95-dgpu-sleep.md) | The two failures that are diagnosed rather than fixed: the GPU that never enumerates, and the session lost on lid close. | 20 min |
+| 95 | [dGPU, sleep and hibernate](../runbooks/95-dgpu-sleep.md) | The failures that are diagnosed rather than fixed: the GPU that never enumerates, and hibernation that only works once per cold boot. Also the sleep settings that do work, and the type-cover trap that eats an afternoon. | 25 min |
 
 ## What is actually broken
 
@@ -73,7 +73,8 @@ Two files, two jobs. Neither is prose you read once.
 | The two screens have unusable scaling | [Why Wayland](../README.md#why-wayland-specifically), then [00](../runbooks/00-preflight.md) |
 | Camera missing in Firefox or Meet | [80](../runbooks/80-camera.md) |
 | Headphones play music, calls are silent | [90](../runbooks/90-bluetooth-audio.md) |
-| Closing the lid logs me out | [95](../runbooks/95-dgpu-sleep.md) |
+| Closing the lid never hibernates the machine | [95](../runbooks/95-dgpu-sleep.md) |
+| The pointer died but the keyboard still works | [BUG-013](BUGS.md) — re-seat the clipboard first |
 | `Super+Enter` does not summon the agent | [20](../runbooks/20-hermes.md), then [30](../runbooks/30-guake-session-tray.md) |
 | `Ctrl+Enter` labels nothing useful | [40](../runbooks/40-keyboard-mouse.md) — then [BUG-001 and BUG-002](BUGS.md) |
 | Copy and paste in the agent terminal is unreliable | [BUG-003](BUGS.md) |

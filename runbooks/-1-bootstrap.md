@@ -236,8 +236,9 @@ Reinstall. Encryption is one-way, and there is nothing else here to undo.
   firmware update. That is normal.
 - On non-Surface hardware the agent will report modules 10/80/95 as *skipped, gated* — that
   is the design working, not a failure to install something.
-- Surface Book 1 specifically: closing the lid ends the GNOME session. That is a known
-  limit (module 95), not something this bootstrap can fix.
+- Surface Book 1 specifically: lid close is plain `s2idle` and the session survives it.
+  Hibernation is the fragile part — one per cold boot, on demand, never wired to the lid
+  (module 95).
 
 ---
 

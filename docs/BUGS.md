@@ -33,13 +33,16 @@ gets a number instead of a shrug.
 | [BUG-001](#bug-001) | keyboard pointer | `partial` | Hint labels miss many targets that matter |
 | [BUG-002](#bug-002) | keyboard pointer | `open` | Dense screens: labels overlap and become unreadable |
 | [BUG-003](#bug-003) | terminal | `open` | Copy/paste inside Guake is unreliable |
-| [BUG-004](#bug-004) | power | `open` | Closing the lid ends the GNOME session |
+| BUG-004 | power | `fixed` | Lid close ended the GNOME session — see *Recently fixed* |
 | [BUG-005](#bug-005) | audio | `upstream` | Bluetooth HFP playback is silent |
 | [BUG-006](#bug-006) | graphics | `open` | Discrete GPU is never enumerated |
 | [BUG-007](#bug-007) | camera | `upstream` | 720p cap and uncalibrated colour |
 | [BUG-008](#bug-008) | camera / Firefox | `worked around` | Camera portal cannot attach its permission dialog |
 | [BUG-009](#bug-009) | tray | `worked around` | Tray icons vanish after logout |
 | BUG-010 | rebuild | `fixed` | Session-status plugin was missing from the repo — see *Recently fixed* |
+| [BUG-011](#bug-011) | power | `worked around` | `iptsd` refuses to freeze, so hibernate aborts after exactly 20 s |
+| [BUG-012](#bug-012) | power | `open` | Automatic lid → sleep → hibernate never completes |
+| [BUG-013](#bug-013) | input | `worked around` | Touchpad goes mute after aborted sleep cycles |
 
 ---
 
@@ -170,22 +173,133 @@ hypothesis 1 is a one-line check. Record which one reproduces before changing an
 
 ---
 
-<a id="bug-004"></a>
-## BUG-004 — Closing the lid ends the GNOME session
+<a id="bug-011"></a>
+## BUG-011 — `iptsd` refuses to freeze, so hibernate aborts after exactly 20 s
 
-**Status:** `open` · area: power management · detail in `runbooks/95-dgpu-sleep.md`
+**Status:** `worked around` · first seen 2026-12 · area: power
 
-**Symptom.** Sleep and wake work; the session does not survive. Wake lands on the GDM login
-screen with every window gone.
+**Symptom.** Hibernation starts, the screen blanks, and 20 seconds later the machine is awake
+again with nothing written. systemd reports `Failed to put system to sleep. System resumed
+again: Device or resource busy`, and `suspend-then-hibernate` logs `Couldn't hibernate, will
+try to suspend again.`
 
-**Evidence.** `gnome-shell` writes an apport report with `Signal: 11` one second after
-`Suspending...`; the kernel enters `s2idle` 27 s later, after the session has torn down.
-Two of the last three suspends did this.
+**Impact.** Hibernation is unusable after any resume, and each failed cycle crashes `iptsd`
+(apport) and can leave the type cover mute (BUG-013).
 
-**Workaround.** Save before closing the lid, or `HandleLidSwitch=ignore` and accept the drain.
+**Evidence.** The journal never shows why — the reason is in the kernel ring buffer:
 
-**Next step.** The ranked experiments (disable the appindicator extension, stop `iptsd`, try a
-clean user) are in the runbook. Two suspends each — it is intermittent.
+```
+$ sudo dmesg -k | grep -A6 'Freezing user space'
+Freezing user space processes failed after 20.006 seconds (1 tasks refusing to freeze):
+task:iptsd  state:R  running task  pid:12301 ppid:1
+Call Trace: ... __schedule ... rpm_suspend+0x9f/0x610 ... mei_msg_hdr_init [mei]
+```
+
+The tell is the timing: every failed hibernate shows `hibernation entry` and
+`hibernation exit` exactly 20.00x s apart. `iptsd` is spinning in a kernel path around the MEI
+device, so it never reaches a freeze point.
+
+**What has been tried.** The obvious theory was stale wakeup sources (`ADP1` and the lid
+`PNP0C0D` pin `active_count=1` forever), but a hibernate succeeded with them pinned, so they are
+a symptom, not the cause. A settle delay before hibernating changed nothing. `pm_debug_messages=1`
+is what makes the freeze failure visible at all; `journalctl` alone does not show it.
+
+**Workaround.** `scripts/hibernate-iptsd-freeze-fix.sh`, installed by
+`scripts/hibernate-setup.sh` as `/usr/lib/systemd/system-sleep/40-iptsd-freeze-fix`: on
+`pre hibernate` and `pre suspend-then-hibernate` it stops every `iptsd@*.service` instance, and
+20 s after the `post` hook it re-triggers udev, which starts the daemon again. Verified:
+`Freezing user space processes completed (elapsed 0.006 seconds)` where it used to time out.
+
+**Next step.** Check whether the wedge is the MEI device rather than the daemon — unbind/rebind
+`mei_me` before hibernating and see if `iptsd` can stay up. Either way this is worth reporting
+to linux-surface with the trace above; the daemon should not be unfreezable after a resume.
+
+---
+
+<a id="bug-012"></a>
+## BUG-012 — Automatic lid → sleep → hibernate never completes
+
+**Status:** `open` · first seen 2026-12 · area: power · detail in `runbooks/95-dgpu-sleep.md`
+
+**Symptom.** Lid closed, `suspend-then-hibernate` runs. At `HibernateDelaySec` the RTC alarm
+fires on time, the hibernate step fails, and systemd falls back to suspending — then repeats
+forever, waking the machine every cycle.
+
+**Impact.** The feature this was built for does not exist. Each cycle costs a wake plus a
+device suspend/resume without any sleep, which is what broke the touchpad (BUG-013).
+
+**Evidence.**
+
+```
+18:25:18  systemd-sleep: Performing sleep operation 'suspend'
+18:28:18  kernel: PM: Triggering wakeup from IRQ 9 / ACPI fixed event wakeup
+18:28:19  systemd-sleep: Performing sleep operation 'hibernate'
+18:28:39  kernel: PM: hibernation: hibernation exit          ← 20 s, iptsd freeze
+18:28:39  systemd-sleep: Couldn't hibernate, will try to suspend again.
+```
+
+Three distinct failure modes, in order of when they bite:
+
+1. `HibernateMode=platform` — the firmware's S4 entry returns immediately
+   (`ACPI: PM: Waking up from system sleep state S4`), no image, both modes tried.
+2. `iptsd` refusing to freeze — BUG-011, fixed by the hook.
+3. A hibernate that is *not the first of the boot* takes the kernel's
+   `Hibernation image restored successfully` branch with no power cycle and no image: it
+   behaves as if it had just resumed.
+
+The one success in the whole session was `HibernateMode=shutdown`, first hibernate after a cold
+boot, from a settled system: image written, ~90 s powered off, session restored, boot id
+unchanged, swap back to 0 B.
+
+**What has been tried.** Both hibernate modes; 3 min and 30 min delays; a settle delay before
+hibernating (no effect); a sleep hook keyed on `pre hibernate` — which never fires, because
+systemd passes the *overall* operation, so `suspend-then-hibernate` arrives as
+`pre suspend-then-hibernate` for both phases.
+
+**Workaround.** `HandleLidSwitch=suspend`; treat hibernate as a deliberate command
+(`sudo systemctl hibernate`), not a lid policy.
+
+**Next step.** Characterise the "one per boot" limit: cold boot, hibernate once, resume,
+hibernate again, and compare `dmesg` for the `in_suspend` branch. If that is confirmed, the lid
+path cannot be made to work without a kernel change and the entry becomes `upstream`.
+
+---
+
+<a id="bug-013"></a>
+## BUG-013 — Touchpad goes mute after aborted sleep cycles
+
+**Status:** `worked around` · first seen 2026-12 · area: input
+
+**Symptom.** Keyboard works, touchscreen works, pointer does not move. The touchpad device is
+present and registered, `gsettings ... send-events` is `enabled`, and the compositor holds the
+device open — it simply produces no events.
+
+**Impact.** No pointer at all until the base connector is re-seated. There is no keyboard-only
+recovery, and the usual udev rebinds, USB re-enumeration, VT switch and reboot all fail.
+
+**Evidence.** Raw reads separate hardware from compositor cleanly:
+
+```bash
+$ sudo cat /dev/input/event12 | wc -c        # touchscreen (IPTSD virtual) — works
+41736
+$ sudo cat /dev/input/event2 /dev/input/event4 | wc -c   # type-cover mouse + touchpad
+0
+```
+
+Same devices, same 120 s window: the touchscreen reports, the type cover's pointer collections
+report nothing. `hid-multitouch` registered them, `libinput` has no complaint, and mutter holds
+`event2`/`event4` — none of which matters if no reports arrive.
+
+**What has been tried.** HID interface rebind (`usbhid/unbind` + `bind`), full USB device
+re-enumeration (`usb/unbind` + `bind` on `1-1.4`), a reboot, a VT round-trip, and turning off
+`disable-while-typing`. None restored it.
+
+**Workaround.** Detach the clipboard from the base and re-attach it. That re-seats the connector
+carrying the touchpad's HID lines and the pointer returns immediately — confirmed on this
+machine after everything above had failed.
+
+**Next step.** If it recurs, run the two `cat` commands first, before touching udev: 40 kB vs 0 B
+tells you "re-seat the base" in ten seconds.
 
 ---
 
@@ -276,6 +390,7 @@ GNOME changes target semantics again.
 
 | Date | Bug | What changed |
 |---|---|---|
+| 2026-12-05 | BUG-004 | Lid close no longer ends the session. Stopped reproducing before it was explained: three suspends on 2026-12-05 (17 min, 3 min, 3 min) all returned into the live session — `gnome-shell` kept its PID, the lock screen came and went in place, and the apport `SIGSEGV` report has not recurred. **Cause unproven**; the old crash signature stays in `runbooks/95-dgpu-sleep.md` so it can still be matched if it returns. |
 | 2026-12-05 | BUG-010 | The session-status plugin now ships in `config/plugins/hermes-session-status/` and `./install.sh --module 20` places it; `verify/20-hermes.sh` fails rather than advising when it is absent. Cause: the plugin lived only in `~/.hermes/plugins` on the reference machine, so anyone rebuilding from this repo got a tray that could never turn red. |
 
 ---

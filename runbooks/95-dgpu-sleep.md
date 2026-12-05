@@ -1,7 +1,8 @@
-# 95 — The two that still bite: dGPU, and sleep
+# 95 — The three that still bite: dGPU, sleep, and hibernate
 
 **Goal:** understand exactly what is broken, what was ruled out, and what you are living
-with. **This module fixes nothing.** It is diagnostic, and it is the most useful chapter in
+with — including the one hibernate recipe that works and the three that do not.
+**This module fixes nothing.** It is diagnostic, and it is the most useful chapter in
 the repo for anyone with the same hardware.
 **Time:** 20 min.
 
@@ -64,79 +65,101 @@ own both bases, note in `machine.md` which serial is attached when the GPU is pr
 
 ---
 
-## 95.2 — Closing the lid ends the session
+## 95.2 — Sleep and hibernate: what this machine actually does
 
-### Symptom
+### Sleep: s2idle, and the session survives
 
-The machine sleeps and wakes. On wake you are at the **GDM login screen**, and everything
-that was open is gone. Not a crash on resume — the session died *during* the suspend.
+The old symptom is gone. Until late 2026 a lid close ended the session — `gnome-shell` segfaulted
+one second after `Suspending...`, the session tore down, and wake landed on the GDM login screen
+(two of three suspends). BUG-004 tracked it; it has not recurred.
 
-### The log, unedited
+Measured on 2026-12-05, three suspends inside one session:
 
 ```
-14:36:42 systemd-logind: Lid closed.
-14:36:42 systemd-logind: Suspending...
-14:36:42 NetworkManager: sleep: sleep requested (sleeping: no enabled: yes)
-14:36:43 <gnome-shell writes an apport crash report: Signal 11 / SIGSEGV>
-14:37:09 kernel: PM: suspend entry (s2idle)      ← 27 s late, waiting on the dying session
-17:11:36 kernel: PM: suspend exit
-17:11:37 gdm3: on_display_added
-17:11:51 gdm-password: session opened for user ...  ← a brand-new session
+16:43:15 systemd-logind: Lid closed.
+16:43:48 kernel: PM: suspend entry (s2idle)
+17:00:50 kernel: PM: suspend exit            ← 17 minutes
+         tailscaled[19566]: monitor: time jump detected (slept 17m2s), probably wake from sleep
+         systemd-logind: Lid opened.
 ```
 
-Three suspends in the recorded history (Nov 2, Nov 21, Nov 25) and **two of them ended this
-way**. The kernel side is fine: `s2idle` entry and exit, correct durations (2h15m, 2h34m —
-`tailscaled` even logs `time jump detected, probably wake from sleep`).
+What "session intact" means concretely: `gnome-shell` kept the same PID, the screen lock came and
+went in place, `gdm-password` unlocked the login keyring, and `iptsd`, `neru`, tailscale and
+NetworkManager all re-initialised themselves. Nothing was lost.
+
+Drain in that state is **~2–4 %/h** (a 17-minute and two 3-minute cycles, internal panel at 2×,
+against an awake rate of ~12–15 %/h). There is no S3 to choose instead: the firmware advertises
+`S0 S4 S5`, so `/sys/power/mem_sleep` offers `[s2idle]` only.
+
+### Hibernate: real, but only once per cold boot
+
+`scripts/hibernate-setup.sh` does the configuration: a swap area at least as large as RAM,
+`resume=` plus `resume_offset=` on the kernel command line, `HibernateMode=shutdown`, and a
+`system-sleep` hook that keeps `iptsd` out of the freeze.
+
+The one verified end-to-end hibernate:
+
+```
+18:21:38  <last journal line before the gap — image written, machine off>
+18:23:07  tailscaled: time jump detected (slept 1m30s), probably wake from sleep
+          kernel: PM: hibernation: Hibernation image restored successfully.
+```
+
+Boot id unchanged, swap back to 0 B, and the shell that was running before the power-off continued
+afterwards — the strongest available evidence that an image was written and loaded.
+
+Three failure modes, all measured:
+
+| Mode | What happens | Evidence |
+|---|---|---|
+| `HibernateMode=platform` | ACPI S4 entry returns immediately, no image | `ACPI: PM: Waking up from system sleep state S4` with no `Image saving` lines |
+| `iptsd` spinning after a resume | the freeze times out after exactly 20 s | `Freezing user space processes failed after 20.006 seconds … task:iptsd state:R` |
+| a second hibernate in one boot | the kernel takes its resume branch and writes nothing | `Hibernation image restored successfully` with no power cycle |
+
+Only `shutdown` mode writes an image, and only the first hibernate after a cold boot completes.
 
 ### Diagnose it yourself
 
 ```bash
-cat /sys/power/mem_sleep            # [s2idle] — deep/S3 is not offered on this box
-ls -l /var/crash/*gnome-shell*      # the crash report is the evidence
-journalctl -b -1 --since "<lid close time>" | grep -E 'Lid closed|Suspending|PM: suspend|session opened'
+cat /sys/power/mem_sleep                  # [s2idle] — deep/S3 is not offered
+cat /sys/power/disk                       # [platform] …; shutdown is the mode that works
+sudo dmesg -k | grep -E 'Freezing user space|hibernation|Image saving'
 ```
 
-The crash file is a full apport report (`ProblemType: Crash`, `Signal: 11`,
-`ExecutablePath: /usr/bin/gnome-shell`). It is the artifact to attach to an upstream bug —
-the stack trace is inside the core, not in the journal.
+The freeze failure **never reaches `journalctl`** — it only shows up in `dmesg`, which is why the
+first half of this investigation chased wakeup sources instead. And the ten-second test for the
+touchpad trap below:
 
-### What was tried, and what it bought
-
-- **Suspend scripts.** Earlier attempts left `~/fix-surface-suspend.sh`,
-  `~/setup-hibernate.sh`, `~/surface-revive.log` in the home directory. They changed
-  nothing durable: the symptom is unchanged today, which is why this module documents it
-  instead of shipping a fix.
-- **Checking the kernel path.** Rule it out first: if `PM: suspend entry` and
-  `PM: suspend exit` both appear with sane durations, the kernel did its job. Suspects that
-  remain are all in the session: the shell's own suspend/lock path, and the SNI/appindicator
-  chain that the four tray icons (modules 30, 60) hang off.
-- **The obvious experiments, in order of cost:** disable the appindicator extension and
-  suspend twice; stop `iptsd` and suspend twice; log in as a fresh user with no extensions
-  and suspend twice. Two suspends each, because it is intermittent — one clean test proves
-  nothing.
-
-### The compromise (what this machine actually does)
-
-1. **Treat the lid as a logout.** Save before closing it. It is honest and it is free.
-2. **Or stop the machine from sleeping on lid close** — `/etc/systemd/logind.conf.d/10-lid.conf`:
-
-```ini
-[Login]
-HandleLidSwitch=ignore
-HandleLidSwitchExternalPower=ignore
+```bash
+sudo cat /dev/input/event12 | wc -c                        # touchscreen: tens of kB
+sudo cat /dev/input/event2 /dev/input/event4 | wc -c       # type cover: 0 while it is mute
 ```
 
-   The session survives; the battery drains at `s2idle` rates. With a 3000×2000 panel and
-   no GPU, that is roughly 4–6 hours, not a day.
-3. **Do not expect hibernate to rescue you.** It freezes through a similar path; if
-   gnome-shell is what dies, it dies there too.
+### The compromise
+
+1. Lid close is `s2idle` (`HandleLidSwitch=suspend`). It works, it resumes instantly, it costs
+   ~2–4 %/h.
+2. Hibernate is a deliberate command: `sudo systemctl hibernate` when you want the machine cold
+   and the session back.
+3. **Do not close the lid expecting hibernation.** It will wake on the RTC alarm, fail the
+   hibernate, fall back to suspending, and repeat every `HibernateDelaySec` — see BUG-012.
+
+### The hardware trap that costs an afternoon
+
+Each failed cycle is a full device suspend/resume with no sleep. After several of them the type
+cover's pointer collections went mute while the keyboard and touchscreen kept working — 40 kB from
+the touchscreen and 0 B from the touchpad in the same window. Nothing in software fixed it: HID
+interface rebind, full USB re-enumeration, a reboot and a VT round-trip all failed. **Detaching and
+re-attaching the clipboard did, immediately.** If the pointer dies after a sleep experiment,
+re-seat the base before debugging anything else (BUG-013).
 
 ### Why this chapter is in the repo
 
 Because the honest version of a setup guide ends with the things that do not work, measured
-and explained, rather than implying everything does. A reader who hits the same crash now
-has: the symptom, the log signature, the crash file, the ruled-out causes, and two
-workarounds. That is worth more than a third "10 tips to speed up Linux" post.
+and explained, rather than implying everything does. A reader who hits the same problems now
+has: the symptoms, the log signatures, the failure modes ruled out one at a time, the one
+hibernate recipe that survives a power cycle, and the ten-second test that says "re-seat the
+base". That is worth more than a third "10 tips to speed up Linux" post.
 
 ---
 
