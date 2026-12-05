@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# hibernate-setup.sh — make hibernate possible, and keep the lid on plain suspend.
+# hibernate-setup.sh — wire the lid to real hibernation on this box.
 #
 # What it produces
-#   hibernate   -> image written to swap, machine powers off, resume from disk with
-#                  the session intact. Works as the FIRST sleep after a cold boot.
-#   lid close   -> suspend to idle by default (~2-4 %/h, measured, session survives).
+#   lid close   -> s2idle for HIBERNATE_DELAY, then the image is written to swap
+#                  and the machine powers off; opening the lid restores the
+#                  session from disk. Measured end to end 2026-12-05.
+#   hibernate   -> the same, on demand: sudo systemctl hibernate.
 #
-# What it deliberately does NOT do
-#   Wire hibernate to the lid. The hybrid (lid -> s2idle -> RTC -> hibernate) has
-#   never completed on this firmware: three distinct failures, documented as
-#   BUG-012 in docs/BUGS.md. Use LID_MODE=suspend-then-hibernate only if you are
-#   deliberately helping characterise it.
+# Three things make that possible, and all three are required — each one hides
+# the next failure:
+#   1. HibernateMode=shutdown, because the firmware's ACPI S4 entry returns
+#      without writing an image.
+#   2. iptsd held off for the *whole* transition: it re-enumerates on resume and
+#      udev restarts the daemon a second before the hibernate step, at which
+#      point it is already wedged and unfreezable (BUG-011).
+#   3. The hold released out-of-band, because children of the sleep unit die
+#      with its cgroup and would otherwise leave the touchscreen mute.
+#   See docs/BUGS.md BUG-011/012 and runbook 95.
 #
 # Why swap has to grow
 #   The image must fit in one swap area. This machine has 15.5 GiB of RAM and a
@@ -35,17 +41,23 @@ RESUME_CONF=/etc/initramfs-tools/conf.d/resume
 SLEEP_CONF=/etc/systemd/sleep.conf.d/10-hibernate.conf
 LOGIND_CONF=/etc/systemd/logind.conf.d/10-lid-suspend-then-hibernate.conf
 SLEEP_HOOK=/usr/lib/systemd/system-sleep/40-iptsd-freeze-fix
+HOLD_RULE=/etc/udev/rules.d/60-iptsd-hold.rules
+HOLD_RELEASE=/usr/local/sbin/iptsd-hold-release
+HOLD_UNIT=/etc/systemd/system/iptsd-hold-expire.service
+HOLD_TIMER=/etc/systemd/system/iptsd-hold-expire.timer
 SELF=$(readlink -f "$0")
-HOOK_SRC=$(dirname "$SELF")/hibernate-iptsd-freeze-fix.sh
+REPO=$(dirname "$SELF")/..
+HOOK_SRC=$REPO/scripts/hibernate-iptsd-freeze-fix.sh
+RELEASE_SRC=$REPO/scripts/iptsd-hold-release.sh
 # shutdown = write the image, then a normal power-off that the initramfs resume
 # hook picks up on the next boot. platform = ask the firmware to enter ACPI S4.
 # Default is shutdown: on this Surface Book 1 the S4 entry aborts every time
 # (PM: "Waking up from system sleep state S4" with no image written), while
 # shutdown mode hibernates and resumes correctly.
 MODE=${HIBERNATE_MODE:-shutdown}
-# What a closed lid does. Default is plain suspend, because the hybrid
-# (suspend-then-hibernate) never completes on this firmware — see BUG-012.
-LID_MODE=${LID_MODE:-suspend}
+# What a closed lid does. The hybrid works here, but only with the iptsd hold
+# this script installs — see BUG-011/012 and runbook 95.
+LID_MODE=${LID_MODE:-suspend-then-hibernate}
 DELAY=${HIBERNATE_DELAY:-30min}
 SWAP_GIB=${SWAP_GIB:-0}          # 0 = auto
 
@@ -173,10 +185,21 @@ HandleLidSwitchDocked=ignore
 EOF
 	ok "$LOGIND_CONF"
 
-	step "sleep hook: keep iptsd out of the freeze"
+	step "iptsd: hold it off for the whole transition"
 	[ -r "$HOOK_SRC" ] || die "missing $HOOK_SRC — run this from the repo checkout"
+	[ -r "$RELEASE_SRC" ] || die "missing $RELEASE_SRC — run this from the repo checkout"
 	install -m 755 "$HOOK_SRC" "$SLEEP_HOOK"
+	install -m 755 "$RELEASE_SRC" "$HOLD_RELEASE"
+	install -m 644 "$REPO/systemd/60-iptsd-hold.rules" "$HOLD_RULE"
+	install -m 644 "$REPO/systemd/iptsd-hold-expire.service" "$HOLD_UNIT"
+	install -m 644 "$REPO/systemd/iptsd-hold-expire.timer" "$HOLD_TIMER"
+	udevadm control --reload
+	systemctl daemon-reload
+	systemctl enable --now iptsd-hold-expire.timer >/dev/null 2>&1 || warn "could not enable iptsd-hold-expire.timer"
 	ok "$SLEEP_HOOK"
+	ok "$HOLD_RULE"
+	ok "$HOLD_RELEASE"
+	ok "$HOLD_TIMER (enabled)"
 
 	step "rebuild initramfs and grub"
 	update-initramfs -u -k all >/dev/null
@@ -191,10 +214,10 @@ EOF
   lid               $LID_MODE
   resume            ${target} GiB swap, offset $offset
 
-  The hybrid (lid -> s2idle -> RTC -> hibernate) is NOT dependable on this
-  firmware: it has never completed. LID_MODE=suspend-then-hibernate only if
-  you intend to help characterise BUG-012. Hibernate works as the first sleep
-  after a cold boot, from a settled system.
+  Lid close now runs suspend-then-hibernate: s2idle for HIBERNATE_DELAY, then
+  off. A SECOND hibernate in the same boot is still unsupported — the kernel
+  takes its resume branch and writes nothing (BUG-012). Test the first cycle
+  after a reboot.
 
   Next:
     1. reboot (the resume= parameter is only read at boot)
@@ -265,10 +288,20 @@ check() {
 		warn "missing $LOGIND_CONF"; fails=$((fails+1))
 	fi
 
-	if [ -x "$SLEEP_HOOK" ]; then
-		ok "$SLEEP_HOOK"
+	for f in "$SLEEP_HOOK" "$HOLD_RELEASE"; do
+		if [ -x "$f" ]; then ok "$f"; else
+			warn "missing $f — iptsd will block the freeze (BUG-011)"; fails=$((fails+1))
+		fi
+	done
+	if [ -r "$HOLD_RULE" ]; then
+		ok "$HOLD_RULE"
 	else
-		warn "missing $SLEEP_HOOK — iptsd will block the freeze (BUG-011)"; fails=$((fails+1))
+		warn "missing $HOLD_RULE — udev will restart iptsd mid-transition"; fails=$((fails+1))
+	fi
+	if systemctl is-enabled --quiet iptsd-hold-expire.timer 2>/dev/null; then
+		ok "$HOLD_TIMER (enabled)"
+	else
+		warn "$HOLD_TIMER not enabled — a leaked hold would leave the touchscreen mute"; fails=$((fails+1))
 	fi
 
 	[ "$fails" -eq 0 ] || { printf '\n%d check(s) failed\n' "$fails"; return 1; }
@@ -279,8 +312,12 @@ check() {
 rollback() {
 	need_root
 	step "rollback"
-	rm -f "$SLEEP_CONF" "$LOGIND_CONF" "$SLEEP_HOOK"
-	ok "drop-ins and sleep hook removed"
+	systemctl disable --now iptsd-hold-expire.timer >/dev/null 2>&1 || true
+	rm -f "$SLEEP_CONF" "$LOGIND_CONF" "$SLEEP_HOOK" "$HOLD_RULE" \
+		"$HOLD_RELEASE" "$HOLD_UNIT" "$HOLD_TIMER" /run/iptsd-hold
+	systemctl daemon-reload
+	udevadm control --reload
+	ok "drop-ins, sleep hook, hold rule and expire timer removed"
 	if [ -e "$GRUB_BACKUP" ]; then
 		cp -a "$GRUB_BACKUP" "$GRUB_DEFAULT"
 		ok "grub cmdline restored from $GRUB_BACKUP"

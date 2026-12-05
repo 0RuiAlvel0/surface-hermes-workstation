@@ -10,7 +10,7 @@ file, it is a bug in this repo, not a working feature.
 | Bluetooth calls | HFP playback dead | A2DP for music, laptop mic for calls, never select the headset mic |
 | Discrete GPU | not enumerated at all | none available — the attached base offers no GPU (see 95) |
 | Suspend | s2idle works, session survives | ~2–4 %/h while asleep; no S3 exists on this firmware |
-| Hibernate | one per cold boot, manual only | `HibernateMode=shutdown` only; the lid → sleep → hibernate chain never completes |
+| Hibernate | works, including from the lid | needs `shutdown` mode plus the iptsd hold; ~17–40 s to resume; a second hibernate in one boot still writes nothing |
 | Secure Boot | disabled | linux-surface works with MOK enrolment, but this box took the short path |
 | Disk encryption | **not enabled** | the one thing to do differently — installer-time only (see 05) |
 | Touch/pen | works (`iptsd`) | none |
@@ -107,31 +107,34 @@ the firmware advertises `S0 S4 S5` only, so "deep" sleep does not exist here.
 
 → `runbooks/95-dgpu-sleep.md`
 
-## Hibernate: it works, but only once per cold boot
+## Hibernate: it works, including from the lid
 
-**What works.** With a swap area at least as large as RAM, `resume=` plus `resume_offset=` on
-the kernel command line, and `HibernateMode=shutdown`, a deliberate hibernate writes the image,
-powers off, and resumes into the *same* session. Measured once end to end: image written, ~90 s
-powered off, session restored, boot id unchanged, swap released back to zero.
+**What works.** Measured end to end on 2026-12-05, 19:49–20:10: lid closed → `s2idle` for three
+minutes → RTC alarm → hibernate → machine off for 17 minutes → lid opened → session restored.
+Evidence: `tailscaled: time jump detected (slept 20m23s)`, `PM: hibernation: hibernation exit`,
+**no** `Couldn't hibernate` (which is what systemd logs when it falls back to suspending), the
+same boot id, and swap back to `0 B`.
 
-Two details decide it:
+**What it takes.** `scripts/hibernate-setup.sh` applies all of it: a swap area at least as large
+as RAM, `resume=` plus `resume_offset=` on the command line, `HibernateMode=shutdown`, and the
+`iptsd` hold.
 
-- **`platform` mode never works here.** ACPI S4 entry returns immediately
-  (`ACPI: PM: Waking up from system sleep state S4`) with no image written. `shutdown` mode —
-  write the image, power off normally, let the initramfs resume hook pick it up — is the only
-  mode that resumes.
-- **`iptsd` blocks the freeze.** After any resume it can be spinning inside the MEI driver and
-  then refuses to freeze; `freeze_processes()` gives up after exactly 20 s and no image is
-  written. A `system-sleep` hook stops the daemon before hibernate and restores it afterwards.
+**The three things that had to be fixed**, in the order they bit:
 
-**What does not work.** The automatic chain — lid close → `s2idle` → RTC alarm → hibernate —
-has never completed. The RTC wake fires on schedule, the hibernate step fails, and systemd falls
-back to suspending, retrying every `HibernateDelaySec`. A *second* hibernate in the same boot
-does not even try: the kernel takes its `Hibernation image restored successfully` branch
-without a power cycle.
+| Failure | Symptom | Fix |
+|---|---|---|
+| `HibernateMode=platform` | ACPI S4 entry returns immediately, no image | `HibernateMode=shutdown` — write the image, power off normally, let the initramfs resume it |
+| `iptsd` spinning after a resume | `Freezing user space processes failed after 20.006 seconds`, no image | stop it before the transition **and** block udev from restarting it (`/run/iptsd-hold` + `60-iptsd-hold.rules`); a pre-suspend stop alone is useless, because the IPTS device re-enumerates on resume and udev starts the daemon again about a second before the hibernate step |
+| a stuck hold flag | touchscreen dead after the resume | release runs out-of-band (`systemd-run`), plus `iptsd-hold-expire.timer` as a five-minute safety net |
 
-**Compromise.** Hibernate is a deliberate command, not a policy: use it when you want the
-machine cold and the session back. Do not wire it to the lid.
+**What is still unknown.** Only the *first* hibernate of a boot has ever been observed writing an
+image; a second one in the same boot takes the kernel's `Hibernation image restored successfully`
+branch without a power cycle. That was not retested after the fixes, so treat "hibernate twice in
+one boot" as unsupported.
+
+**Security note.** Hibernate writes RAM — keyring, tokens, terminal scrollback — to `swap.img` in
+plaintext, on a disk with no LUKS, and it stays there after resume. Suspend keeps that material
+in volatile RAM only.
 
 → `runbooks/95-dgpu-sleep.md`, `scripts/hibernate-setup.sh`
 

@@ -91,32 +91,42 @@ Drain in that state is **~2–4 %/h** (a 17-minute and two 3-minute cycles, inte
 against an awake rate of ~12–15 %/h). There is no S3 to choose instead: the firmware advertises
 `S0 S4 S5`, so `/sys/power/mem_sleep` offers `[s2idle]` only.
 
-### Hibernate: real, but only once per cold boot
+### Hibernate: it works, and it took three fixes
 
-`scripts/hibernate-setup.sh` does the configuration: a swap area at least as large as RAM,
-`resume=` plus `resume_offset=` on the kernel command line, `HibernateMode=shutdown`, and a
-`system-sleep` hook that keeps `iptsd` out of the freeze.
+`scripts/hibernate-setup.sh` installs all of it: swap at least as large as RAM, `resume=` plus
+`resume_offset=`, `HibernateMode=shutdown`, the `iptsd` hold hook, the udev hold rule, and a
+timer that clears a leaked hold.
 
-The one verified end-to-end hibernate:
+The full cycle, measured 2026-12-05:
 
 ```
-18:21:38  <last journal line before the gap — image written, machine off>
-18:23:07  tailscaled: time jump detected (slept 1m30s), probably wake from sleep
-          kernel: PM: hibernation: Hibernation image restored successfully.
+19:49:59  systemd-logind: Lid closed.
+19:50:02  systemd-sleep: Performing sleep operation 'suspend'
+19:53:03  systemd-sleep: Performing sleep operation 'hibernate'   ← RTC alarm, on time
+          <17 minutes with no journal at all: the machine is off>
+20:10:23  tailscaled: time jump detected (slept 20m23s), probably wake from sleep
+20:10:23  kernel: PM: hibernation: hibernation exit
+20:10:23  systemd-logind: Lid opened.
 ```
 
-Boot id unchanged, swap back to 0 B, and the shell that was running before the power-off continued
-afterwards — the strongest available evidence that an image was written and loaded.
+No `Couldn't hibernate`, same boot id, swap back to `0 B`.
 
-Three failure modes, all measured:
+The three failures, each hidden behind the previous one:
 
-| Mode | What happens | Evidence |
+| Failure | Evidence | Fix |
 |---|---|---|
-| `HibernateMode=platform` | ACPI S4 entry returns immediately, no image | `ACPI: PM: Waking up from system sleep state S4` with no `Image saving` lines |
-| `iptsd` spinning after a resume | the freeze times out after exactly 20 s | `Freezing user space processes failed after 20.006 seconds … task:iptsd state:R` |
-| a second hibernate in one boot | the kernel takes its resume branch and writes nothing | `Hibernation image restored successfully` with no power cycle |
+| `platform` S4 entry | `ACPI: PM: Waking up from system sleep state S4`, no image written | `HibernateMode=shutdown` |
+| `iptsd` spinning after a resume | `Freezing user space processes failed after 20.006 seconds … task:iptsd state:R` | hold it off for the whole transition, not just before the suspend |
+| the hold flag leaking | `/run/iptsd-hold` left behind → touchscreen mute until removed by hand | release out-of-band with `systemd-run`; `iptsd-hold-expire.timer` as a five-minute backstop |
 
-Only `shutdown` mode writes an image, and only the first hibernate after a cold boot completes.
+The insight worth keeping: **stopping `iptsd` before the suspend protects nothing.** The IPTS
+device re-enumerates on resume and `50-iptsd.rules` starts the daemon again about a second before
+the hibernate step — by then it is wedged in `hidraw_ioctl → ipts_control_start → MEI` and can no
+longer be stopped. The udev hold rule is what actually makes the freeze possible.
+
+Still unverified: a *second* hibernate in the same boot. Only the first sleep after boot has been
+observed writing an image; the second takes the kernel's `Hibernation image restored successfully`
+branch without a power cycle.
 
 ### Diagnose it yourself
 
@@ -137,12 +147,12 @@ sudo cat /dev/input/event2 /dev/input/event4 | wc -c       # type cover: 0 while
 
 ### The compromise
 
-1. Lid close is `s2idle` (`HandleLidSwitch=suspend`). It works, it resumes instantly, it costs
-   ~2–4 %/h.
-2. Hibernate is a deliberate command: `sudo systemctl hibernate` when you want the machine cold
-   and the session back.
-3. **Do not close the lid expecting hibernation.** It will wake on the RTC alarm, fail the
-   hibernate, fall back to suspending, and repeat every `HibernateDelaySec` — see BUG-012.
+1. Lid close is `suspend-then-hibernate` with a 30-minute delay: `s2idle` first, then off. Cheap
+   to resume if you come back quickly, zero drain if you don't.
+2. `iptsd` is stopped for the transition, so touch is unavailable for the few seconds after resume
+   until the release job runs.
+3. Hibernate writes RAM — keyring, tokens, terminal scrollback — into unencrypted swap. See the
+   security note below.
 
 ### The hardware trap that costs an afternoon
 

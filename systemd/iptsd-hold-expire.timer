@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a stale iptsd hold flag every two minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+Unit=iptsd-hold-expire.service
+
+[Install]
+WantedBy=timers.target

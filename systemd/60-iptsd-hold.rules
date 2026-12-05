@@ -1,0 +1,13 @@
+# Suppress automatic start of iptsd while a sleep transition is in flight.
+#
+# /usr/lib/udev/rules.d/50-iptsd.rules adds SYSTEMD_WANTS for every IPTS hidraw
+# device, and the IPTS device re-enumerates on resume — about one second before
+# systemd runs the hibernate step. The daemon that comes back at that moment is
+# already spinning inside hidraw_ioctl -> ipts_control_start -> MEI and cannot be
+# stopped again, so freeze_processes() times out after 20 s and no hibernation
+# image is ever written.
+#
+# This later rule (60 sorts after 50) clears SYSTEMD_WANTS while the flag exists,
+# so udev cannot start the unit mid-transition. The flag is created and removed
+# by 40-iptsd-freeze-fix; iptsd-hold-expire.timer clears a leaked one.
+SUBSYSTEM=="hidraw", ACTION=="add", TEST=="/run/iptsd-hold", ENV{SYSTEMD_WANTS}=""

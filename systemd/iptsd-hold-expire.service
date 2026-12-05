@@ -1,0 +1,11 @@
+[Unit]
+Description=Release a stale iptsd hold flag
+Documentation=file:///etc/udev/rules.d/60-iptsd-hold.rules
+# Safety net for /run/iptsd-hold. If the out-of-band release job never ran
+# (crash, killed unit, power loss between hook and resume), the flag would keep
+# udev from starting iptsd and the touchscreen would stay dead until someone
+# deleted it by hand. This removes it once it is older than five minutes.
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ -e /run/iptsd-hold ] && [ -n "$(find /run/iptsd-hold -mmin +5 2>/dev/null)" ]; then rm -f /run/iptsd-hold; udevadm trigger --subsystem-match=hidraw --action=add; fi'

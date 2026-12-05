@@ -168,10 +168,11 @@ State these plainly rather than improvising around them:
   That is the ceiling, and module 80 explains why.
 - It does not make Bluetooth call audio work. HFP playback is dead on the Marvell
   chip. A2DP playback works; the microphone stays on the laptop.
-- It does not make hibernation dependable. Lid close is plain `s2idle` and the session
-  survives it (measured 2026-12; module 95 carries the corrected log). Hibernation works only as
-  the first sleep after a cold boot, on demand — the automatic lid → sleep → hibernate chain never
-  completes on this firmware. The guide documents it rather than papering over it.
+- It does not hide how fragile hibernation is here. Lid close runs `suspend-then-hibernate`
+  and the chain does complete (measured 19:49–20:10 on 2026-12-05), but only because of three
+  workarounds: `HibernateMode=shutdown`, holding `iptsd` off across the whole transition, and
+  releasing that hold outside the sleep unit's cgroup. Module 95 explains each one, and a second
+  hibernate in the same boot is still unsupported.
 - It does not turn off Secure Boot for you, or enrol MOK keys silently. `10-base-os`
   explains the choice and asks.
 

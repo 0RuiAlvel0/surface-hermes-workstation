@@ -40,8 +40,8 @@ gets a number instead of a shrug.
 | [BUG-008](#bug-008) | camera / Firefox | `worked around` | Camera portal cannot attach its permission dialog |
 | [BUG-009](#bug-009) | tray | `worked around` | Tray icons vanish after logout |
 | BUG-010 | rebuild | `fixed` | Session-status plugin was missing from the repo — see *Recently fixed* |
-| [BUG-011](#bug-011) | power | `worked around` | `iptsd` refuses to freeze, so hibernate aborts after exactly 20 s |
-| [BUG-012](#bug-012) | power | `open` | Automatic lid → sleep → hibernate never completes |
+| [BUG-011](#bug-011) | power | `worked around` | `iptsd` refuses to freeze; now held off for the whole transition |
+| [BUG-012](#bug-012) | power | `worked around` | Lid → sleep → hibernate now completes (19:49–20:10, 2026-12-05) |
 | [BUG-013](#bug-013) | input | `worked around` | Touchpad goes mute after aborted sleep cycles |
 
 ---
@@ -204,11 +204,22 @@ device, so it never reaches a freeze point.
 a symptom, not the cause. A settle delay before hibernating changed nothing. `pm_debug_messages=1`
 is what makes the freeze failure visible at all; `journalctl` alone does not show it.
 
-**Workaround.** `scripts/hibernate-iptsd-freeze-fix.sh`, installed by
-`scripts/hibernate-setup.sh` as `/usr/lib/systemd/system-sleep/40-iptsd-freeze-fix`: on
-`pre hibernate` and `pre suspend-then-hibernate` it stops every `iptsd@*.service` instance, and
-20 s after the `post` hook it re-triggers udev, which starts the daemon again. Verified:
-`Freezing user space processes completed (elapsed 0.006 seconds)` where it used to time out.
+**Workaround.** Two pieces, because stopping the daemon is not enough — the IPTS device
+re-enumerates on resume and `50-iptsd.rules` starts the daemon again about a second before the
+hibernate step, by which time it is already wedged and unstoppable:
+
+1. `/usr/lib/systemd/system-sleep/40-iptsd-freeze-fix` (from
+   `scripts/hibernate-iptsd-freeze-fix.sh`) stops every `iptsd@*.service` instance and creates
+   `/run/iptsd-hold` for the duration of the transition.
+2. `/etc/udev/rules.d/60-iptsd-hold.rules` clears `SYSTEMD_WANTS` while that flag exists, so
+   udev cannot restart the unit mid-transition.
+
+The release runs out-of-band (`systemd-run --on-active=20s`, not a background child of the hook —
+the sleep unit's cgroup is torn down and kills those), and `iptsd-hold-expire.timer` removes a
+stale flag after five minutes so a dead release job cannot leave the touchscreen mute.
+
+Verified: `[pre] no active iptsd units, hold in place` before the hibernate, and
+`Freezing user space processes completed` where it used to time out.
 
 **Next step.** Check whether the wedge is the MEI device rather than the daemon — unbind/rebind
 `mei_me` before hibernating and see if `iptsd` can stay up. Either way this is worth reporting
@@ -217,9 +228,9 @@ to linux-surface with the trace above; the daemon should not be unfreezable afte
 ---
 
 <a id="bug-012"></a>
-## BUG-012 — Automatic lid → sleep → hibernate never completes
+## BUG-012 — Lid → sleep → hibernate: three failures, now worked around
 
-**Status:** `open` · first seen 2026-12 · area: power · detail in `runbooks/95-dgpu-sleep.md`
+**Status:** `worked around` · first seen 2026-12 · area: power · detail in `runbooks/95-dgpu-sleep.md`
 
 **Symptom.** Lid closed, `suspend-then-hibernate` runs. At `HibernateDelaySec` the RTC alarm
 fires on time, the hibernate step fails, and systemd falls back to suspending — then repeats
@@ -251,17 +262,36 @@ The one success in the whole session was `HibernateMode=shutdown`, first hiberna
 boot, from a settled system: image written, ~90 s powered off, session restored, boot id
 unchanged, swap back to 0 B.
 
-**What has been tried.** Both hibernate modes; 3 min and 30 min delays; a settle delay before
-hibernating (no effect); a sleep hook keyed on `pre hibernate` — which never fires, because
-systemd passes the *overall* operation, so `suspend-then-hibernate` arrives as
-`pre suspend-then-hibernate` for both phases.
+**What fixed it.** Not one change but three, each hidden behind the previous one:
 
-**Workaround.** `HandleLidSwitch=suspend`; treat hibernate as a deliberate command
-(`sudo systemctl hibernate`), not a lid policy.
+1. `HibernateMode=shutdown` — `platform` never writes an image (see above).
+2. Holding `iptsd` off for the *whole* transition, not just before the suspend — the daemon is
+   restarted by udev on resume and wedges immediately (BUG-011).
+3. Releasing that hold out-of-band, because the hook's own background child dies with the sleep
+   unit's cgroup — the first successful run left `/run/iptsd-hold` behind and the touchscreen
+   dead until it was removed by hand.
 
-**Next step.** Characterise the "one per boot" limit: cold boot, hibernate once, resume,
-hibernate again, and compare `dmesg` for the `in_suspend` branch. If that is confirmed, the lid
-path cannot be made to work without a kernel change and the entry becomes `upstream`.
+**The successful run**, 2026-12-05:
+
+```
+19:49:59  systemd-logind: Lid closed.
+19:50:02  systemd-sleep: Performing sleep operation 'suspend'
+19:53:03  systemd-sleep: Performing sleep operation 'hibernate'
+          <machine powered off — 17 minutes with no journal at all>
+20:10:23  tailscaled: time jump detected (slept 20m23s), probably wake from sleep
+20:10:23  kernel: PM: hibernation: hibernation exit
+20:10:23  systemd-logind: Lid opened.
+```
+
+No `Couldn't hibernate`, same boot id, swap back to `0 B`. That is a complete
+suspend-then-hibernate cycle: three minutes of `s2idle`, then off.
+
+**Workaround.** `HandleLidSwitch=suspend-then-hibernate` with `HibernateDelaySec` set to taste;
+`scripts/hibernate-setup.sh` installs all of it.
+
+**Next step.** Only the *first* hibernate of a boot has been observed writing an image; a second
+one in the same boot still takes the `Hibernation image restored successfully` branch. Retest
+now that the three fixes are in, and if it still holds, file it upstream as a kernel issue.
 
 ---
 

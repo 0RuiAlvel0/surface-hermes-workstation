@@ -278,14 +278,13 @@ attached (two batteries) and the power switch node exists, but nothing claims th
 invisible. There is a probe script that forces the switch and re-scans; the result tells you
 whether the attached base even has a GPU. On this one, it does not.
 
-**Hibernation is not dependable.** Sleep itself is fine now: the kernel enters `s2idle`, the
-session survives, and you come back exactly where you were — for about 2–4 %/h of drain. What
-does not work is what I actually wanted: close the lid, let it sleep, have it hibernate later.
-The RTC alarm wakes it on schedule, the hibernate step fails, and it goes back to sleeping, every
-cycle. Hibernation *can* work here — a real image, a real power-off, the session restored — but
-only as the first sleep after a cold boot, on demand, with `HibernateMode=shutdown` and `iptsd`
-stopped first. So the lid stays on plain suspend and I use `systemctl hibernate` when I want the
-machine cold.
+**Sleep and hibernate both work, and getting there was the whole fight.** Lid close puts the
+machine in `s2idle` — session intact, ~2–4 %/h — and after thirty minutes it wakes itself, writes
+the image to swap and powers off completely. Open the lid and the session comes back. That took
+three separate fixes, each hiding behind the last: this firmware's ACPI S4 entry never returns
+properly, so hibernate runs in `shutdown` mode; `iptsd` spins inside the MEI driver after every
+resume and refuses to freeze, so it is held off for the whole transition; and the flag that holds
+it off has to be released from outside the sleep unit's cgroup or the touchscreen stays dead.
 
 I would rather publish these four paragraphs than a fifth tip about speeding up boot.
 

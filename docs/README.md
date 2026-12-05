@@ -73,7 +73,7 @@ Two files, two jobs. Neither is prose you read once.
 | The two screens have unusable scaling | [Why Wayland](../README.md#why-wayland-specifically), then [00](../runbooks/00-preflight.md) |
 | Camera missing in Firefox or Meet | [80](../runbooks/80-camera.md) |
 | Headphones play music, calls are silent | [90](../runbooks/90-bluetooth-audio.md) |
-| Closing the lid never hibernates the machine | [95](../runbooks/95-dgpu-sleep.md) |
+| Hibernate never powers the machine off | [95](../runbooks/95-dgpu-sleep.md) |
 | The pointer died but the keyboard still works | [BUG-013](BUGS.md) — re-seat the clipboard first |
 | `Super+Enter` does not summon the agent | [20](../runbooks/20-hermes.md), then [30](../runbooks/30-guake-session-tray.md) |
 | `Ctrl+Enter` labels nothing useful | [40](../runbooks/40-keyboard-mouse.md) — then [BUG-001 and BUG-002](BUGS.md) |
