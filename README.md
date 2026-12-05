@@ -20,6 +20,10 @@ Everything is in one repo: the prose you are reading, the scripts, the systemd u
 per-module check that answers "is this actually done?" You can read it as a tutorial, or you
 can hand it to an agent and walk away.
 
+It also starts earlier than you would expect. The first runbook is not a module on a finished
+machine — it is the hour you spend with a USB stick, because nothing can be delegated to a
+machine that does not exist yet. That part is yours; everything after it is not.
+
 ---
 
 ## What the machine does now
@@ -289,6 +293,68 @@ get the same key release you do. If that matters, add a PIN.
 
 → [`runbooks/05-disk-encryption.md`](runbooks/05-disk-encryption.md)
 
+## The hour before anything else
+
+Every module in this repo assumes a machine that is installed, Wayland, and already has an
+agent on it. Something has to get it there, and that something is you — nine steps, mostly
+waiting, none of them delegable, because until step eight there is no agent to delegate to.
+
+What it takes:
+
+| You need | Why |
+|---|---|
+| A laptop | any x86_64. Surface only for three of the modules below |
+| An 8 GB USB stick | write the installer to it; its contents are destroyed |
+| A second device, or paper | the LUKS recovery key — off the machine, not in a note app on it |
+| A model provider key | the one credential this repo cannot supply you |
+| 60–90 minutes | plus two reboots, one of which erases a disk |
+
+The sequence, in the order you actually do it:
+
+1. **Download Ubuntu 24.04 and verify the signature**, not just the checksum. A mirror that
+   serves a modified ISO also serves a checksum file that matches it; the GPG signature is
+   what breaks that pair.
+2. **Write it to the USB stick** — the whole disk, never a partition. On a Surface, Volume
+   Down plus Power boots from it.
+3. **Install with encryption on.** *Erase disk → Advanced features… → LVM with encryption.*
+   Fifteen seconds in the whole process, and the only fifteen that cannot be undone later.
+   It is also the thing this machine got wrong.
+4. **Write the recovery key down.** Photograph it and write it. There is no support line for
+   a forgotten passphrase with no key — only data loss.
+5. **Confirm the session is Wayland** before installing anything else. If it prints `x11`,
+   log out and pick *Ubuntu on Wayland* at the login screen; modules 40–50 are built around
+   per-output scaling.
+6. **Install the base packages and clone the repo.** One of them,
+   `gnome-shell-extension-appindicator`, is what makes tray icons exist at all — without it
+   the health indicators in module 30 are installed and invisible.
+7. **On a Surface, decide whether the kernel goes in now or later.** The type cover is a
+   plain USB keyboard and works on the stock kernel; touch and pen do not. Either order
+   works, because module 10 is idempotent.
+8. **Install Hermes and give it a provider.** The key goes to `~/.hermes/.env`, never into
+   `config.yaml`, a unit file, or a shell profile.
+9. **Hand it the repository and walk away.**
+
+Exact commands, including the checks that catch a step that silently went wrong, are in
+[`runbooks/-1-bootstrap.md`](runbooks/-1-bootstrap.md).
+
+### What changes on other hardware
+
+This is the only place the guide forks, and it forks once. Three modules are written against
+one specific machine — the linux-surface kernel, the IPU3 camera, the dGPU and suspend
+diagnostics — and each declares a `hardware_gate` in the manifest, so an agent cannot apply
+them to a ThinkPad and report success.
+
+| Machine | What applies | What you lose |
+|---|---|---|
+| Surface Book 1 (this one) | everything | nothing |
+| another Surface | 10, and possibly 80 and 95 | calibration and the dGPU switch are model-specific — fix what does not enumerate |
+| any other laptop | 00–70 and 90 | touch, pen, IPU3 camera, dGPU, the lid-close bug — all gated off, and reported as skipped |
+| a desktop or VM | 00, 20–70 | no battery, no lid, no camera worth bridging |
+
+Everything from module 20 down is plain GNOME on Wayland and does not care what the hardware
+is: the pointer stack, the session and crash trays, the app map, Tailscale, OneDrive. That is
+the largest part of the setup and all of it transfers.
+
 ## Rebuilding it: hand the repo to an agent
 
 The repository is built so an agent can execute it without you reading anything first.
@@ -297,10 +363,11 @@ The repository is built so an agent can execute it without you reading anything 
 README.md          this post
 AGENT.md           the operating manual: recon, the loop, reporting, safety rules
 manifest.json      module order, hardware gates, verify command per module
-runbooks/          exact steps per module, each with detect / do / verify / rollback
+runbooks/          exact steps per module, each with detect / do / verify / rollback;
+                   `-1-bootstrap` is the human-only hour zero, before any agent exists
 scripts/           the actual artifacts, symlinked into ~/.local/bin
 systemd/           user units
-config/            neru, webapps, rclone template, keybindings
+config/            neru, webapps, the session-status plugin, rclone template, keybindings
 verify/            one check per module + verify-all
 tools/             audit.sh — identifier scan behind `make audit`
 docs/              KNOWN-LIMITS.md (the ceiling) + BUGS.md (the numbered open list)
@@ -312,7 +379,7 @@ Two design rules make it work:
 execute what. That is what stops the guide rotting when a command changes — and it is why the
 README does not contain a single install command.
 
-**Every module can prove it is done.** `verify/verify-all.sh` runs twelve checks and prints a
+**Every module can prove it is done.** `verify/verify-all.sh` runs thirteen checks and prints a
 PASS/FAIL table. A verify is not "the command exited 0" — a `systemctl enable --now` on a unit
 that then crash-loops exits 0 and is the most common false pass in this genre.
 

@@ -1,0 +1,6 @@
+name: hermes-session-status
+version: "1.0"
+description: Writes a needs-attention marker file whenever Hermes blocks on human input (sudo password, clarify question, or command approval) so external tools can show a tray/desktop notification.
+provides_hooks:
+  - on_human_input_request
+  - on_human_input_resolved

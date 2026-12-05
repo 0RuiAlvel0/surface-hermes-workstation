@@ -16,7 +16,7 @@ unit_exists hermes-gateway.service \
 
 d="${HERMES_HOME:-$HOME/.hermes}/plugins/hermes-session-status"
 [ -d "$d" ] && ok "plugin hermes-session-status present" \
-  || advisory "plugin hermes-session-status not installed (needed for 'needs attention' state)"
+  || fail "plugin hermes-session-status missing — './install.sh --module 20' places it; without it the tray never shows 'needs attention'"
 
 [ -f "${HERMES_HOME:-$HOME/.hermes}/config.yaml" ] && ok "config.yaml present" \
   || fail "no config.yaml — model provider not configured"

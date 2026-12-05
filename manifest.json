@@ -16,6 +16,18 @@
   ],
   "modules": [
     {
+      "id": "-1-bootstrap",
+      "title": "Bootstrap: installer USB, encryption choice, first boot, Hermes (human-only)",
+      "runbook": "runbooks/-1-bootstrap.md",
+      "verify": "verify/-1-bootstrap.sh",
+      "requires": [],
+      "hardware_gate": null,
+      "sudo": true,
+      "destructive": true,
+      "est_minutes": 60,
+      "note": "Human-only: it happens before an agent exists on the machine. Its verify is the gate for everything after it, and the only place this repo branches on hardware."
+    },
+    {
       "id": "00-preflight",
       "title": "Preflight: inventory, identity, backups",
       "runbook": "runbooks/00-preflight.md",

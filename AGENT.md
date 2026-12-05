@@ -45,6 +45,11 @@ Then classify:
 Write these findings to `machine.md` at the repo root (create it; it is git-ignored).
 It becomes the record of what this particular machine actually is.
 
+**Module `-1-bootstrap` is human work, not agent work.** It happens before Hermes exists —
+installer media, the encryption decision, the first boot, `hermes setup`. If its verify is
+red, report exactly which check failed and stop; do not attempt to reinstall an OS, and do
+not treat a machine that is merely missing the plugin as un-bootstrapped.
+
 ---
 
 ## 2. The loop
@@ -132,6 +137,11 @@ Two paragraphs maximum. The human is reading these to decide whether to keep goi
 
 ## 6. Ordering constraints that are not obvious
 
+- **`-1-bootstrap` precedes everything and has no agent in it.** By the time you can read
+  the repo on the machine, it is already done — but its verify is the first thing
+  `verify-all` runs, because "is this machine actually installed the way the guide assumes"
+  is a question worth answering before touching a kernel. Red there means the human stops
+  and fixes it, not you.
 - **05-disk-encryption must be decided before the OS install.** It is listed second
   only so the manifest reads naturally. If the machine is already installed
   unencrypted, this module is *advice*, not a step — say so and move on.

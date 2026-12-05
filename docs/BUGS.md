@@ -39,6 +39,7 @@ gets a number instead of a shrug.
 | [BUG-007](#bug-007) | camera | `upstream` | 720p cap and uncalibrated colour |
 | [BUG-008](#bug-008) | camera / Firefox | `worked around` | Camera portal cannot attach its permission dialog |
 | [BUG-009](#bug-009) | tray | `worked around` | Tray icons vanish after logout |
+| BUG-010 | rebuild | `fixed` | Session-status plugin was missing from the repo — see *Recently fixed* |
 
 ---
 
@@ -275,7 +276,7 @@ GNOME changes target semantics again.
 
 | Date | Bug | What changed |
 |---|---|---|
-| — | — | nothing yet |
+| 2026-12-05 | BUG-010 | The session-status plugin now ships in `config/plugins/hermes-session-status/` and `./install.sh --module 20` places it; `verify/20-hermes.sh` fails rather than advising when it is absent. Cause: the plugin lived only in `~/.hermes/plugins` on the reference machine, so anyone rebuilding from this repo got a tray that could never turn red. |
 
 ---
 

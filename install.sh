@@ -51,6 +51,12 @@ if want 20 || want 30; then
            watch_systemd.sh guake_startup.sh clip-doctor.sh tailscale-askpass; do
     [ -f "$REPO/scripts/$s" ] && copy "$REPO/scripts/$s" "$HSCRIPTS/$s" 755
   done
+  echo "== hermes session-status plugin"
+  HP="${HERMES_HOME:-$HOME/.hermes}/plugins/hermes-session-status"
+  for f in "$REPO"/config/plugins/hermes-session-status/*; do
+    [ -f "$f" ] || continue
+    copy "$f" "$HP/$(basename "$f")" 644
+  done
 fi
 
 # ------------------------------------------------------------------- module 30

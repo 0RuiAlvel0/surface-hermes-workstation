@@ -45,16 +45,17 @@ hermes gateway install
 hermes gateway status
 ```
 
-4. **Install the session-state plugin** that the tray reads. It writes
-`~/.hermes/state/needs-attention.json` when the agent is waiting on you. On this machine
-it lives in `~/.hermes/plugins/hermes-session-status`; copy it from your backup or write
-the two hooks (`on_human_input_request`, `on_human_input_resolved`).
-
-5. **Place the repo's own scripts and units** (safe to re-run):
+4. **Install the session-status plugin and the repo's scripts and units.** The tray reads
+the plugin's marker file (`~/.hermes/state/needs-attention.json`); the plugin ships in the
+repo under `config/plugins/hermes-session-status`, and this one command places it along with
+everything else (safe to re-run):
 
 ```bash
 ./install.sh --module 20
 ```
+
+Without it the tray never shows "needs attention", so `verify/20-hermes.sh` fails rather
+than advising — a rebuild that silently loses that state is worse than one that says so.
 
 ## Verify
 
