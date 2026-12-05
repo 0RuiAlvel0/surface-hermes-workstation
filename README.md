@@ -22,7 +22,11 @@ can hand it to an agent and walk away.
 
 It also starts earlier than you would expect. The first runbook is not a module on a finished
 machine — it is the hour you spend with a USB stick, because nothing can be delegated to a
-machine that does not exist yet. That part is yours; everything after it is not.
+machine that does not exist yet.
+
+> **Starting from a bare laptop?** Everything below describes the finished machine. The path
+> to it is [Setup: the nine steps you do by hand](#setup-the-nine-steps-you-do-by-hand).
+> Start there.
 
 ---
 
@@ -293,48 +297,100 @@ get the same key release you do. If that matters, add a PIN.
 
 → [`runbooks/05-disk-encryption.md`](runbooks/05-disk-encryption.md)
 
-## The hour before anything else
+## Setup: the nine steps you do by hand
 
-Every module in this repo assumes a machine that is installed, Wayland, and already has an
-agent on it. Something has to get it there, and that something is you — nine steps, mostly
-waiting, none of them delegable, because until step eight there is no agent to delegate to.
+Nothing in this repo can run until there is a machine to run it on, so hour zero is yours. Nine
+steps, in order, 60–90 minutes of mostly waiting. Where a step happens inside the Ubuntu
+installer, I name the screen; where it happens in a terminal, the command is there to copy.
 
-What it takes:
+**You need:** the laptop, an 8 GB USB stick (its contents are destroyed), a second device or
+paper for the recovery key, and a model provider API key. A GitHub account is *not* needed —
+the repo is public.
 
-| You need | Why |
-|---|---|
-| A laptop | any x86_64. Surface only for three of the modules below |
-| An 8 GB USB stick | write the installer to it; its contents are destroyed |
-| A second device, or paper | the LUKS recovery key — off the machine, not in a note app on it |
-| A model provider key | the one credential this repo cannot supply you |
-| 60–90 minutes | plus two reboots, one of which erases a disk |
+**1. Make the installer USB.** On a computer that already works, download Ubuntu 24.04 desktop
+and check it:
 
-The sequence, in the order you actually do it:
+```bash
+BASE=https://releases.ubuntu.com/24.04
+curl -LO "$BASE/SHA256SUMS" && curl -LO "$BASE/SHA256SUMS.gpg"
+ISO=$(awk '/desktop-amd64\.iso/ {print $2; exit}' SHA256SUMS)
+curl -LO "$BASE/$ISO" && sha256sum -c SHA256SUMS --ignore-missing
+```
 
-1. **Download Ubuntu 24.04 and verify the signature**, not just the checksum. A mirror that
-   serves a modified ISO also serves a checksum file that matches it; the GPG signature is
-   what breaks that pair.
-2. **Write it to the USB stick** — the whole disk, never a partition. On a Surface, Volume
-   Down plus Power boots from it.
-3. **Install with encryption on.** *Erase disk → Advanced features… → LVM with encryption.*
-   Fifteen seconds in the whole process, and the only fifteen that cannot be undone later.
-   It is also the thing this machine got wrong.
-4. **Write the recovery key down.** Photograph it and write it. There is no support line for
-   a forgotten passphrase with no key — only data loss.
-5. **Confirm the session is Wayland** before installing anything else. If it prints `x11`,
-   log out and pick *Ubuntu on Wayland* at the login screen; modules 40–50 are built around
-   per-output scaling.
-6. **Install the base packages and clone the repo.** One of them,
-   `gnome-shell-extension-appindicator`, is what makes tray icons exist at all — without it
-   the health indicators in module 30 are installed and invisible.
-7. **On a Surface, decide whether the kernel goes in now or later.** The type cover is a
-   plain USB keyboard and works on the stock kernel; touch and pen do not. Either order
-   works, because module 10 is idempotent.
-8. **Install Hermes and give it a provider.** The key goes to `~/.hermes/.env`, never into
-   `config.yaml`, a unit file, or a shell profile.
-9. **Hand it the repository and walk away.**
+Then write it to the stick — GNOME Disks (⋮ → *Restore Disk Image*), balenaEtcher, or
+`sudo dd if="$ISO" of=/dev/sdX bs=4M status=progress conv=fsync`, where `/dev/sdX` is the
+whole stick (`lsblk` lists it with `TRAN=usb`).
 
-Exact commands, including the checks that catch a step that silently went wrong, are in
+**2. Boot the laptop from the stick.** Restart and pick the USB entry from the boot menu —
+F12, F2 or Del on most machines. On a Surface: hold **Volume Down**, tap **Power**, and keep
+holding Volume Down until the logo appears.
+
+**3. On the installer's "Installation type" screen, choose Erase disk → Advanced features… →
+LVM with encryption.** Then the installer shows a recovery key: photograph it and write it
+down, stored off the machine. This is the only step in the whole guide that cannot be redone
+afterwards.
+
+**4. Finish the installer** — user account, hostname, timezone, nothing ticked under
+third-party software — **reboot, and remove the stick.** Log in.
+
+**5. Open a terminal and confirm Wayland.** Press `Ctrl+Alt+T` (or open *Terminal* from the
+app grid) and run:
+
+```bash
+echo "$XDG_SESSION_TYPE"
+```
+
+`wayland` means you are done with this step. If it prints `x11`: log out, click the gear icon
+at the bottom-right of the login screen, choose **Ubuntu on Wayland**, log back in, and run
+the command again. Modules 40–50 are built on per-output scaling, which X11 cannot do.
+
+**6. Install the base packages and clone the repo.** Same terminal:
+
+```bash
+sudo apt update
+sudo apt install -y git curl wget jq build-essential python3-pip gnome-shell-extension-appindicator
+git clone "https://github.com/<account>/surface-hermes-workstation" ~/projects/surface-hermes-workstation
+cd ~/projects/surface-hermes-workstation && ./verify/00-preflight.sh
+```
+
+Replace `<account>` with the owner segment of this repo's URL. The appindicator package is the
+one that matters: without it the tray icons modules 20 and 30 install are drawn nowhere.
+
+**7. On a Surface only: the kernel, now or later.** If you want touch and pen working before
+the handover, run module 10's *Do* section now — four commands and one reboot, in
+[`runbooks/10-base-os.md`](runbooks/10-base-os.md). If you only need to type, skip it: the type
+cover works on the stock kernel, and the agent will install it for you. On any other laptop
+there is nothing to do — the module is gated off.
+
+**8. Install Hermes and give it a model.** Same terminal:
+
+```bash
+curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+exec "$SHELL" -l
+hermes setup              # asks for provider, model, API key; key goes to ~/.hermes/.env
+hermes gateway install
+cd ~/projects/surface-hermes-workstation && ./install.sh --module 20
+```
+
+`hermes doctor` should agree a provider works before you go on.
+
+**9. Hand over.** In the repo directory:
+
+```bash
+hermes
+```
+
+When the prompt appears, paste this and press Enter:
+
+> Read `AGENT.md` and `manifest.json`. Run `verify/verify-all`. Implement only the modules
+> that are not green, in manifest order, one at a time, and stop to report after each.
+> Never claim a module is done without its verify output.
+
+It prints a table of thirteen checks, writes `machine.md` from the machine's own answers, then
+works the red ones in order. Stay within reach for `sudo` prompts and the one reboot.
+
+That is the whole handover. The long form — signature verification, MOK enrolment, the
+recovery-key caveats, what to do when a step goes wrong — is
 [`runbooks/-1-bootstrap.md`](runbooks/-1-bootstrap.md).
 
 ### What changes on other hardware

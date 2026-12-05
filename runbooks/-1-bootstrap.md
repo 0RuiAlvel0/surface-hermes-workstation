@@ -2,13 +2,14 @@
 
 **Goal:** a booted Ubuntu 24.04 with the repo cloned, a linux-surface kernel where it
 applies, and Hermes installed and talking to a model — the state from which an agent can
-do the remaining eleven modules on its own.
+do the remaining twelve modules on its own.
 **Who does this:** a human, by hand. Until step 8 there is no agent on the machine to
 delegate to, which is the whole reason this module exists.
-**Time:** 60–90 min, of which most is download and install time. Two reboots.
+**Time:** 60–90 min, most of it download and install time. Two reboots.
 
-This is the only module written for *any* x86_64 laptop. Step 0 decides how much of the
-rest of the repo applies to the machine in front of you; after that, nothing branches.
+Numbering here matches `README.md` §"Setup: the nine steps you do by hand" exactly, so you can
+read either one and land in the same place. This file is the long version: it says where you
+are standing for each step, and what to do when one goes wrong.
 
 ## What you need before you start
 
@@ -24,12 +25,12 @@ rest of the repo applies to the machine in front of you; after that, nothing bra
 | GitHub account | **not needed** | the repo is public; cloning needs no credential |
 | 60–90 minutes | | do not start this at 1 a.m. before a call |
 
-Back up the old machine first. Step 4 erases a disk.
+Back up the old machine first. Step 3 erases a disk.
 
 ## Step 0 — Hardware triage (the only place this guide branches)
 
-Run this before anything else and write the answer down; `machine.md` in module 00 records
-it permanently.
+**Where:** on the new laptop, once Ubuntu is installed. If you are still shopping or
+choosing an ISO, this decides what you will get.
 
 ```bash
 cat /sys/class/dmi/id/product_name
@@ -48,7 +49,11 @@ is: the pointer stack, the trays, the app map, Tailscale, OneDrive. Only the ker
 camera and the dGPU/suspend diagnostics are Surface-shaped, and each of those declares
 `hardware_gate` in `manifest.json` so the agent cannot accidentally apply them elsewhere.
 
-## Step 1 — Download and verify the installer
+## Step 1 — Make the installer USB
+
+**Where:** on any computer that already works, in a terminal.
+
+Download Ubuntu 24.04 desktop and check it:
 
 ```bash
 cd ~/Downloads
@@ -65,7 +70,7 @@ sha256sum -c SHA256SUMS --ignore-missing   # expect: ubuntu-...iso: OK
 The signature check is the one that matters: a mirror serving you a modified ISO also
 serves you a matching checksum file. `gpg --verify` is what breaks that pair.
 
-## Step 2 — Write the USB stick
+Then write it to the stick:
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINT   # find the stick: TRAN=usb, no mountpoint
@@ -75,50 +80,66 @@ sync
 
 `/dev/sdX` is the **whole disk**, not a partition (`/dev/sdb`, never `/dev/sdb1`). Getting
 this wrong destroys the disk you named — check `lsblk` twice, then check the size. Any
-image writer (GNOME Disks, balenaEtcher) is equivalent if you prefer a GUI.
+image writer (GNOME Disks ⋮ → *Restore Disk Image*, balenaEtcher) is equivalent.
 
-## Step 3 — Firmware preparation (Surface only)
+## Step 2 — Boot the laptop from the stick
 
-Skip this step entirely on other hardware.
+**Where:** with the laptop off and the stick inserted.
 
-- **Boot from USB.** Power off. Hold **Volume Down**, tap **Power**, keep holding Volume
-  Down until the Surface logo appears, then release. (Or power on holding Volume Down
-  into UEFI → *Boot configuration* → boot the USB device.)
+- **Surface:** power off. Hold **Volume Down**, tap **Power**, keep holding Volume Down
+  until the Surface logo appears, then release. (Or power on holding Volume Down into
+  UEFI → *Boot configuration* → boot the USB device.)
+- **Everything else:** F12 at the vendor splash screen for the boot menu, or F2/Del into the
+  firmware settings and change the boot order.
+
+Two Surface-only notes:
+
 - **Secure Boot** is a real choice, not a checkbox to clear blindly. linux-surface boots
   with it *on* via MOK enrolment — module 10 walks that path. The straightforward route is
   Secure Boot **off**, which is what this machine did, at the cost of weaker TPM PCR 7
   binding (see `runbooks/05-disk-encryption.md`).
 - Keep the base/clipboard attached: it carries the keyboard and the battery.
 
-## Step 4 — The installer screens that cannot be undone
+## Step 3 — The installer: encryption (the irreversible screen)
 
-1. Language and keyboard.
-2. Network. Connect. Without it the installer cannot fetch updates and you will spend the
-   first boot doing it.
-3. Installation type: **Interactive installation**.
-4. **Erase disk and install Ubuntu** → **Advanced features…** → **LVM with encryption**.
+**Where:** the installer, at the **Installation type** screen.
+
+1. Language and keyboard, then network. Connect — the installer uses it to fetch updates.
+2. Installation type: **Interactive installation**.
+3. **Erase disk and install Ubuntu** → **Advanced features…** → **LVM with encryption**.
    This is module 05 and it is the only chance you get. A dual-boot "install alongside"
    cannot be encrypted by this installer; decide which you want now.
-5. **Write the recovery key down.** The installer prints it; photograph it and write it,
+4. **Write the recovery key down.** The installer prints it; photograph it and write it,
    then store both off the machine. Forgetting the passphrase with no key is not a support
    question, it is data loss.
-6. Third-party software: leave unticked. There is no NVIDIA driver to install here
-   (module 95 explains why) and nothing else in the repo needs it.
-7. User account: the username becomes `/home/<name>` and appears in paths throughout this
-   repo. Pick something you are happy to see in screenshots. Automatic login: off.
-8. Timezone and hostname. Reboot, remove the USB.
 
-## Step 5 — First boot: prove it is Wayland
+## Step 4 — The installer: everything else, then first boot
+
+**Where:** still in the installer, then on the fresh desktop.
+
+1. Third-party software: leave unticked. There is no NVIDIA driver to install here
+   (module 95 explains why) and nothing else in the repo needs it.
+2. User account: the username becomes `/home/<name>` and appears in paths throughout this
+   repo. Pick something you are happy to see in screenshots. Automatic login: off.
+3. Timezone and hostname. Install, reboot, remove the USB.
+4. Log in. Expect one LUKS passphrase prompt before the login screen; that is normal.
+
+## Step 5 — Prove it is Wayland
+
+**Where:** the new desktop. Open a terminal — `Ctrl+Alt+T`, or *Terminal* from the app grid.
 
 ```bash
 echo "$XDG_SESSION_TYPE"        # must print: wayland
 ```
 
-If it prints `x11`, log out, pick the gear icon on the login screen and choose *Ubuntu on
-Wayland*. Everything in modules 40–50 is configured around per-output scaling; on X11 the
-3000×2000 panel and an external monitor cannot both be right. README §"Why Wayland".
+If it prints `x11`: log out, click the gear icon at the bottom-right of the login screen,
+choose **Ubuntu on Wayland**, log back in, run the command again. Everything in modules
+40–50 is configured around per-output scaling; on X11 a 3000×2000 panel and an external
+monitor cannot both be right. README §"Why Wayland".
 
 ## Step 6 — Base packages and the repo
+
+**Where:** that same terminal.
 
 ```bash
 sudo apt update
@@ -136,6 +157,8 @@ a stock 24.04 and is worth reading before continuing.
 
 ## Step 7 — Kernel (Surface only)
 
+**Where:** the same terminal, then one reboot.
+
 Run module 10's **Do** section by hand now: add the linux-surface repository, install
 `linux-image-surface linux-headers-surface iptsd libwacom-surface surface-control`, reboot,
 and confirm `uname -r` contains `-surface`.
@@ -147,6 +170,8 @@ pen working *before* the handover, or if the detachable base misbehaves.
 On non-Surface hardware: skip. Module 10 is gated and will refuse.
 
 ## Step 8 — Hermes
+
+**Where:** the same terminal.
 
 ```bash
 curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
@@ -164,12 +189,14 @@ cd ~/projects/surface-hermes-workstation
 
 ## Step 9 — Hand over
 
+**Where:** the same terminal, in the repo directory.
+
 ```bash
 cd ~/projects/surface-hermes-workstation
 hermes
 ```
 
-Then this, verbatim:
+When the prompt appears, paste this, verbatim, and press Enter:
 
 > Read `AGENT.md` and `manifest.json`. Run `verify/verify-all`. Implement only the modules
 > that are not green, in manifest order, one at a time, and stop to report after each.
