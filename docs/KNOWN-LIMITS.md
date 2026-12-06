@@ -10,7 +10,7 @@ file, it is a bug in this repo, not a working feature.
 | Bluetooth calls | HFP playback dead | A2DP for music, laptop mic for calls, never select the headset mic |
 | Discrete GPU | not enumerated at all | none available — the attached base offers no GPU (see 95) |
 | Suspend | s2idle works, session survives | ~2–4 %/h while asleep; no S3 exists on this firmware |
-| Hibernate | works, including from the lid | needs `shutdown` mode plus the iptsd hold; ~17–40 s to resume; a second hibernate in one boot still writes nothing |
+| Hibernate | works, including from the lid, repeatedly | needs `shutdown` mode plus the iptsd hold; ~17–40 s to resume |
 | Secure Boot | disabled | linux-surface works with MOK enrolment, but this box took the short path |
 | Disk encryption | **not enabled** | the one thing to do differently — installer-time only (see 05) |
 | Touch/pen | works (`iptsd`) | none |
@@ -127,10 +127,14 @@ as RAM, `resume=` plus `resume_offset=` on the command line, `HibernateMode=shut
 | `iptsd` spinning after a resume | `Freezing user space processes failed after 20.006 seconds`, no image | stop it before the transition **and** block udev from restarting it (`/run/iptsd-hold` + `60-iptsd-hold.rules`); a pre-suspend stop alone is useless, because the IPTS device re-enumerates on resume and udev starts the daemon again about a second before the hibernate step |
 | a stuck hold flag | touchscreen dead after the resume | release runs out-of-band (`systemd-run`), plus `iptsd-hold-expire.timer` as a five-minute safety net |
 
-**What is still unknown.** Only the *first* hibernate of a boot has ever been observed writing an
-image; a second one in the same boot takes the kernel's `Hibernation image restored successfully`
-branch without a power cycle. That was not retested after the fixes, so treat "hibernate twice in
-one boot" as unsupported.
+**Repeated cycles work.** The 2026-12-05 session hibernated twice in the *same* boot: 19:53
+(gap of 17 min, resumed 20:10) and 21:07 — the latter off for **12 hours** (`tailscaled: slept
+12h32m50s`, `PM: hibernation: hibernation exit` at 09:10 the next morning, boot id unchanged).
+Both had `iptsd` held off for the transition.
+
+That settles an earlier misreading: attempts that took the kernel's `Hibernation image restored
+successfully` branch were not hitting a "one hibernate per boot" limit — they were the ones where
+`iptsd` was still running, interfering with the transition. With the hold in place, cycles repeat.
 
 **Security note.** Hibernate writes RAM — keyring, tokens, terminal scrollback — to `swap.img` in
 plaintext, on a disk with no LUKS, and it stays there after resume. Suspend keeps that material

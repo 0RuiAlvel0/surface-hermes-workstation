@@ -215,9 +215,8 @@ EOF
   resume            ${target} GiB swap, offset $offset
 
   Lid close now runs suspend-then-hibernate: s2idle for HIBERNATE_DELAY, then
-  off. A SECOND hibernate in the same boot is still unsupported — the kernel
-  takes its resume branch and writes nothing (BUG-012). Test the first cycle
-  after a reboot.
+  off. Repeated cycles work — a 12-hour overnight hibernate was measured with
+  the same boot id (runbook 95).
 
   Next:
     1. reboot (the resume= parameter is only read at boot)

@@ -289,9 +289,24 @@ suspend-then-hibernate cycle: three minutes of `s2idle`, then off.
 **Workaround.** `HandleLidSwitch=suspend-then-hibernate` with `HibernateDelaySec` set to taste;
 `scripts/hibernate-setup.sh` installs all of it.
 
-**Next step.** Only the *first* hibernate of a boot has been observed writing an image; a second
-one in the same boot still takes the `Hibernation image restored successfully` branch. Retest
-now that the three fixes are in, and if it still holds, file it upstream as a kernel issue.
+**Later evidence (2026-12-05 → 06).** The "one hibernate per boot" reading in the first version of
+this entry was wrong. A second hibernate in the same boot worked that evening and stayed off for
+twelve hours:
+
+```
+21:07:52  kernel: PM: hibernation: hibernation entry
+          <12 h 03 m with no journal lines at all>
+09:10:40  tailscaled: time jump detected (slept 12h32m50s)
+09:10:40  kernel: PM: hibernation: hibernation exit
+```
+
+Same boot id, swap back to `0 B`, and `[pre] no active iptsd units, hold in place` before it.
+The `Hibernation image restored successfully` branch appeared only in attempts where `iptsd` was
+still running during the transition — it is iptsd interference with the snapshot, not a per-boot
+kernel limit.
+
+**Next step.** File the iptsd/MEI interference upstream (BUG-011's trace is the useful artefact);
+nothing else here is ours to fix.
 
 ---
 

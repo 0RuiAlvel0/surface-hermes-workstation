@@ -124,9 +124,13 @@ device re-enumerates on resume and `50-iptsd.rules` starts the daemon again abou
 the hibernate step — by then it is wedged in `hidraw_ioctl → ipts_control_start → MEI` and can no
 longer be stopped. The udev hold rule is what actually makes the freeze possible.
 
-Still unverified: a *second* hibernate in the same boot. Only the first sleep after boot has been
-observed writing an image; the second takes the kernel's `Hibernation image restored successfully`
-branch without a power cycle.
+Repeated cycles: proven the same evening. A second hibernate in the same boot ran at 21:07 and
+stayed off for **12 hours** — `tailscaled: time jump detected (slept 12h32m50s)`, `PM: hibernation:
+hibernation exit` at 09:10 next morning, same boot id, swap back to `0 B`.
+
+That also corrects an earlier misreading in this chapter: the `Hibernation image restored
+successfully` branch that made hibernation look like a once-per-boot trick only appeared when
+`iptsd` was still running during the transition. It is iptsd interference, not a kernel limit.
 
 ### Diagnose it yourself
 

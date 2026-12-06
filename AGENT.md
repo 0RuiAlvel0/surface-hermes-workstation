@@ -171,8 +171,8 @@ State these plainly rather than improvising around them:
 - It does not hide how fragile hibernation is here. Lid close runs `suspend-then-hibernate`
   and the chain does complete (measured 19:49–20:10 on 2026-12-05), but only because of three
   workarounds: `HibernateMode=shutdown`, holding `iptsd` off across the whole transition, and
-  releasing that hold outside the sleep unit's cgroup. Module 95 explains each one, and a second
-  hibernate in the same boot is still unsupported.
+  releasing that hold outside the sleep unit's cgroup. Module 95 explains each one; repeated
+  cycles work (a 12-hour overnight hibernate with the same boot id is on record).
 - It does not turn off Secure Boot for you, or enrol MOK keys silently. `10-base-os`
   explains the choice and asks.
 
