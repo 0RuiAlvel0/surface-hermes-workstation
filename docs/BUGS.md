@@ -43,6 +43,7 @@ gets a number instead of a shrug.
 | [BUG-011](#bug-011) | power | `worked around` | `iptsd` refuses to freeze; now held off for the whole transition |
 | [BUG-012](#bug-012) | power | `worked around` | Lid → sleep → hibernate now completes (19:49–20:10, 2026-12-05) |
 | [BUG-013](#bug-013) | input | `worked around` | Touchpad goes mute after aborted sleep cycles |
+| [BUG-014](#bug-014) | input | `fixed` | Caps Lock LED dies the moment the key is released |
 
 ---
 
@@ -348,6 +349,70 @@ tells you "re-seat the base" in ten seconds.
 
 ---
 
+<a id="bug-014"></a>
+## BUG-014 — Caps Lock LED dies the moment the key is released
+
+**Status:** `fixed` · first seen 2026-12 · fixed 2026-12-10 · area: input
+
+**Symptom.** Press Caps Lock: the LED on the key lights, the lock engages, and the light goes
+dark as the key comes back up. Typing stays correctly capitalised, so the lock itself is fine and
+only the indicator is wrong.
+
+**Impact.** You cannot tell whether the lock is on without typing. On a keyboard-first machine
+that is how a password gets typed in the wrong case.
+
+**Evidence.** Polling the LED node every 3 ms while typing turns one steady state into a flapping
+one:
+
+```
+$ while :; do cat /sys/class/leds/input62::capslock/brightness; sleep 0.003; done | uniq
+0
+1            <- press
+0            <- release, 94 ms - 4 s later depending on how long the key was held
+```
+
+The hardware is healthy: `/proc/bus/input/devices` shows a plain USB HID keyboard (`045e:07cd`),
+the node has `max_brightness=1`, and `echo 1 > …/brightness` lights the LED immediately.
+
+**Cause.** `drivers/input/input-leds.c` registers every `::capslock` LED classdev with
+`kbd-capslock` as its default trigger. While that trigger is active the LED is driven by `EV_LED`
+events from **any** keyboard in the system — including the uinput proxy node neru re-emits typing
+through — instead of only by writes to its own device. The compositor's key-release LED update
+therefore lands on it and clears it. The kernel re-applies the default trigger on every
+enumeration, which is why the symptom came and went across detach/attach and suspend cycles.
+
+**The A/B that settled it**, both runs with no helper running:
+
+| trigger | Caps Lock held, then released |
+|---|---|
+| `[kbd-capslock]` | lights, dies on release — bug reproduced |
+| `[none]` | stays lit, and clears correctly when the lock is turned off |
+
+**Fix.** `config/udev/99-capslock-led-trigger.rules`, installed by `scripts/capslock-led-fix.sh`:
+
+```
+SUBSYSTEM=="leds", KERNEL=="input*::capslock", ATTR{trigger}="none"
+```
+
+Verified 2026-12-10: the trigger flips `[kbd-capslock]` → `[none]` live, and the LED then stays
+lit for as long as the lock is on. `verify/40-keyboard-mouse.sh` fails if the rule is missing.
+
+**Wrong turns, recorded so they are not repeated.**
+
+1. The compositor was blamed first — mutter does write LED state on key events, and the timing
+   looked exactly like a key-release write. It is one; it is only fatal with the trigger on.
+2. A root daemon was built that re-asserted the LED node after every key event. It did keep the
+   LED lit, at the cost of a few ms of flicker per keystroke and a daemon that turned out to be
+   unnecessary. The A/B above is what retired it.
+3. Reading a probe's write back after a delay, with that daemon still running, looked like the
+   hardware reverting the LED within 50 ms. It was the daemon asserting the opposite state — stop
+   the helper before measuring.
+
+**Next step.** None. The rule becomes unnecessary only if a kernel stops defaulting `::capslock`
+to `kbd-capslock`, or a compositor re-asserts after the trigger fires.
+
+---
+
 <a id="bug-005"></a>
 ## BUG-005 — Bluetooth HFP playback is silent
 
@@ -435,6 +500,7 @@ GNOME changes target semantics again.
 
 | Date | Bug | What changed |
 |---|---|---|
+| 2026-12-10 | BUG-014 | Caps Lock LED no longer dies on key release. `input-leds` registers `::capslock` with the `kbd-capslock` trigger, so the LED follows `EV_LED` events from every keyboard (including neru's uinput proxy) and the compositor's release-time write cleared it. A udev rule forces `trigger=none` (`scripts/capslock-led-fix.sh`); `verify/40` fails without it. |
 | 2026-12-05 | BUG-004 | Lid close no longer ends the session. Stopped reproducing before it was explained: three suspends on 2026-12-05 (17 min, 3 min, 3 min) all returned into the live session — `gnome-shell` kept its PID, the lock screen came and went in place, and the apport `SIGSEGV` report has not recurred. **Cause unproven**; the old crash signature stays in `runbooks/95-dgpu-sleep.md` so it can still be matched if it returns. |
 | 2026-12-05 | BUG-010 | The session-status plugin now ships in `config/plugins/hermes-session-status/` and `./install.sh --module 20` places it; `verify/20-hermes.sh` fails rather than advising when it is absent. Cause: the plugin lived only in `~/.hermes/plugins` on the reference machine, so anyone rebuilding from this repo got a tray that could never turn red. |
 

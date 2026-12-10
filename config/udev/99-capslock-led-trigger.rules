@@ -1,0 +1,15 @@
+# Caps Lock LED: keep the LED off the kernel's kbd-capslock trigger.
+#
+# drivers/input/input-leds.c registers every ::capslock LED classdev with
+# "kbd-capslock" as its default trigger. While that trigger is active the LED
+# follows EV_LED events from ANY keyboard in the system — including the uinput
+# node neru re-emits typing through — instead of only direct writes to its own
+# device. The compositor's key-release LED update then lands on it and the LED
+# goes dark while the lock stays on.
+#
+# The kernel re-applies the default trigger on every enumeration (base
+# detach/attach, suspend), which is why this has to be a rule and not a one-off
+# `echo none`. See docs/BUGS.md BUG-014 and runbooks/40-keyboard-mouse.md.
+#
+# Installed by scripts/capslock-led-fix.sh.
+SUBSYSTEM=="leds", KERNEL=="input*::capslock", ATTR{trigger}="none"

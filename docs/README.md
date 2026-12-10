@@ -75,6 +75,7 @@ Two files, two jobs. Neither is prose you read once.
 | Headphones play music, calls are silent | [90](../runbooks/90-bluetooth-audio.md) |
 | Hibernate never powers the machine off | [95](../runbooks/95-dgpu-sleep.md) |
 | The pointer died but the keyboard still works | [BUG-013](BUGS.md) — re-seat the clipboard first |
+| The Caps Lock LED dies the moment I release the key | [40](../runbooks/40-keyboard-mouse.md) — then [BUG-014](BUGS.md) |
 | `Super+Enter` does not summon the agent | [20](../runbooks/20-hermes.md), then [30](../runbooks/30-guake-session-tray.md) |
 | `Ctrl+Enter` labels nothing useful | [40](../runbooks/40-keyboard-mouse.md) — then [BUG-001 and BUG-002](BUGS.md) |
 | Copy and paste in the agent terminal is unreliable | [BUG-003](BUGS.md) |

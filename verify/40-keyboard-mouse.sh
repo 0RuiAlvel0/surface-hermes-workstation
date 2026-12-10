@@ -21,4 +21,20 @@ if [ -f "$cfg" ]; then
     || advisory "contour strategy not set — on HiDPI Wayland hints land in the top-left quadrant"
 fi
 
+# Caps Lock LED: the kernel's kbd-capslock trigger darkens it on key release
+# (BUG-014) unless the udev rule has forced the trigger to none.
+caps=0
+for t in /sys/class/leds/input*::capslock/trigger; do
+  [ -e "$t" ] || continue
+  case "$(readlink -f "$(dirname "$t")/device" 2>/dev/null)" in */virtual/*) continue ;; esac
+  caps=$((caps + 1))
+  n=$(basename "$(dirname "$t")")
+  if [ "$(grep -o '\[[a-z-]*\]' "$t" 2>/dev/null | tr -d '[]')" = none ]; then
+    ok "caps LED trigger none ($n)"
+  else
+    fail "caps LED trigger not none ($n) — Caps Lock LED dies on release (BUG-014)"
+  fi
+done
+[ "$caps" -eq 0 ] && advisory "no physical ::capslock LED node (keyboard detached?)"
+
 finish

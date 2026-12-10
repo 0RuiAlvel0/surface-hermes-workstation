@@ -72,6 +72,22 @@ when you actually want the end of the document.
 chord — the application never sees it. A neru binding on `Ctrl+Shift+C` silently breaks
 terminal copy. Every non-mouse chord here uses `Ctrl+Alt+…` deliberately.
 
+7. **Stop the Caps Lock LED dying on release.** Out of the box the LED lights while the key is
+held and goes dark the instant it comes back up, which leaves you typing blind. `input-leds`
+registers `::capslock` with the kernel's `kbd-capslock` trigger; while that is active the LED
+follows `EV_LED` events from *any* keyboard — including neru's uinput proxy — instead of only
+writes to its own device, so the compositor's key-release update clears it. A udev rule forces
+the trigger to `none`, and because the kernel re-applies the default on every enumeration the
+rule has to live on disk:
+
+```bash
+sudo scripts/capslock-led-fix.sh          # install the rule (idempotent)
+scripts/capslock-led-fix.sh --check       # read-only: prints every node's active trigger
+```
+
+Full story, including the A/B that separated the trigger from the compositor:
+[BUG-014](../docs/BUGS.md#bug-014).
+
 ## Detect / Verify
 
 ```bash
@@ -79,7 +95,7 @@ terminal copy. Every non-mouse chord here uses `Ctrl+Alt+…` deliberately.
 ```
 
 Expect: unit active, all three hint chords present, scroll bindings present, contour
-strategy in use.
+strategy in use, and the Caps Lock LED trigger on `none`.
 
 Manual check, 30 seconds: focus a browser, press `Ctrl+Enter`, type two letters of a link
 label. If labels appear in the top-left quadrant instead of on the links, contour detection
@@ -90,6 +106,7 @@ is off or the scale factor changed.
 ```bash
 systemctl --user disable --now neru.service
 mv ~/.config/neru/config.toml ~/.config/neru/config.toml.bak
+sudo scripts/capslock-led-fix.sh --remove    # Caps Lock LED bug returns with it
 ```
 
 ## Notes
