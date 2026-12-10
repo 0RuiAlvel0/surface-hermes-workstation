@@ -457,6 +457,16 @@ ov5693/ov8865 at any released version.
 **Next step.** Nothing local will beat the missing calibration; contribute a tuning file or
 wait for one.
 
+**Checked upstream 2026-12-10.** [linux-surface#2401](https://github.com/linux-surface/linux-surface/issues/2401)
+(the OV9734 fix for Surface Laptop 2, plus #993 and discussion #2035 behind it) does not apply:
+different machine, different sensor. Book 1 carries ov5693/ov8865/ov7251, all of which already
+probe and stream here — `cam -l` lists both cameras and the front bridge produced a clean 720p
+frame on `7.3.6-1-surface`. Those three patches are kernel-side (bridge table entry,
+`-EPROBE_DEFER` in probe, INT3472 clock/reset via runtime PM) and change nothing about IPA
+tuning or the viewfinder cap. Keep that patch shape as the template if a sensor stops binding
+after a kernel update, and the runtime-PM-only lesson from it: system-sleep callbacks in the
+sensor driver race with `ipu3-cio2`'s own `.s_stream()` across s2idle.
+
 ---
 
 <a id="bug-008"></a>
